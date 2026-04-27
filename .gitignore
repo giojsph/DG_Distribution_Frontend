@@ -22,3 +22,21 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Environment files (VERY IMPORTANT)
+.env
+.env.*
+!.env.example
+
+# Build outputs (extra safety)
+build/
+
+# Docker (optional, if used)
+docker-data/
+
+# Mac system
+.DS_Store
+
+# Claude / AI tools
+.claude/
+CLAUDE.md
