@@ -1,0 +1,171 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-900: #0a0a0a;
+  --color-brand-800: #141414;
+  --color-brand-700: #1c1c1c;
+  --color-brand-600: #262626;
+  --color-brand-500: #333333;
+
+  --color-gold-50: #fdf8ed;
+  --color-gold-100: #f9edcc;
+  --color-gold-200: #f2d994;
+  --color-gold-300: #e8c050;
+  --color-gold-400: #d4a830;
+  --color-gold-500: #c49a2a;
+  --color-gold-600: #a87b1e;
+  --color-gold-700: #8a5d1a;
+  --color-gold-800: #6e4a1a;
+  --color-gold-900: #5a3d18;
+
+  --color-silver-50: #f8f8f9;
+  --color-silver-100: #f0f0f2;
+  --color-silver-200: #e2e2e6;
+  --color-silver-300: #c9c9cf;
+  --color-silver-400: #a9a9b2;
+  --color-silver-500: #8a8a95;
+  --color-silver-600: #6e6e7a;
+  --color-silver-700: #585863;
+  --color-silver-800: #3e3e47;
+  --color-silver-900: #2a2a31;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html, body, #root {
+    background-color: #0a0a0a;
+  }
+  #root {
+    min-height: 100svh;
+  }
+  body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* Login page entrance animations */
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-slide-left {
+  animation: slide-in-left 800ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-slide-right {
+  animation: slide-in-right 800ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade-in {
+  animation: fade-in 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Stagger delays for form elements */
+.stagger-1 { animation-delay: 100ms; }
+.stagger-2 { animation-delay: 170ms; }
+.stagger-3 { animation-delay: 240ms; }
+.stagger-4 { animation-delay: 310ms; }
+.stagger-5 { animation-delay: 380ms; }
+.stagger-6 { animation-delay: 460ms; }
+
+/* Panel-level delays */
+.delay-panel { animation-delay: 80ms; }
+.delay-form { animation-delay: 200ms; }
+
+/* Modal entrance animations */
+
+@keyframes backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-backdrop-in {
+  animation: backdrop-in 150ms ease-out both;
+}
+
+.animate-modal-in {
+  animation: modal-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Toast slide-in */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-toast-in {
+  animation: toast-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Respect reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in-up,
+  .animate-slide-left,
+  .animate-slide-right,
+  .animate-fade-in,
+  .animate-backdrop-in,
+  .animate-modal-in,
+  .animate-toast-in {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
