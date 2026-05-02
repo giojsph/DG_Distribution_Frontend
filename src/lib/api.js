@@ -22,8 +22,15 @@ const api = axios.create({
  * Attach the access token to every request. The refresh token rides
  * along automatically as an HTTP-only cookie, so we don't touch it
  * here — and we couldn't read it from JS even if we wanted to.
+ *
+ * Exception: the refresh call itself (`_skipAuthRefresh: true`) goes
+ * out WITHOUT a Bearer header. If we sent the (likely expired) access
+ * token, any backend middleware doing access-token verification on the
+ * refresh route would 401 before the handler reads the refresh cookie —
+ * a textbook way to lock yourself out at minute 15.
  */
 api.interceptors.request.use((config) => {
+  if (config._skipAuthRefresh) return config;
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -46,16 +53,44 @@ function performRefresh() {
 
   // The refresh token is a cookie — the browser ships it for us as long
   // as withCredentials is on (configured on the axios instance above).
-  // No localStorage check here; we can't read HttpOnly cookies from JS
-  // anyway, so the only way to know if refresh works is to try.
   refreshInFlight = api
-    .post("/api/auth/refresh", null, { _skipAuthRefresh: true })
+    // Body MUST be `{}` (not `null` / `undefined`) — Express's body-parser
+    // runs in strict mode by default, which rejects any top-level token
+    // that isn't `[` or `{`. Sending `null` serializes to the literal
+    // string "null" and crashes the parser before the route handler even
+    // runs, surfacing as an opaque 500. The cookie auth still works; the
+    // request just never gets to the handler that reads it.
+    .post("/api/auth/refresh", {}, { _skipAuthRefresh: true })
     .then((res) => {
       const next =
         res.data?.accessToken ?? res.data?.access_token ?? res.data?.token;
       if (!next) throw new Error("Refresh response missing accessToken");
       localStorage.setItem(TOKEN_KEY, next);
+      if (import.meta.env.DEV) {
+        // eslint-disable-next-line no-console
+        console.info("[auth] Refresh succeeded — new access token stored.");
+      }
       return next;
+    })
+    .catch((err) => {
+      // Bubble up, but log the *why* first. This is the single most
+      // useful breadcrumb for debugging "I keep getting logged out":
+      // it tells us whether the backend rejected the refresh (and how),
+      // or whether it never reached the backend at all (CORS / network).
+      if (import.meta.env.DEV) {
+        // eslint-disable-next-line no-console
+        console.error("[auth] Refresh failed.", {
+          status: err?.response?.status,
+          data: err?.response?.data,
+          // Headers help spot CORS issues — if there's no
+          // access-control-allow-credentials, the cookie wasn't sent.
+          responseHeaders: err?.response?.headers,
+          message: err?.message,
+          // No-response means CORS preflight failure or network error.
+          hasResponse: !!err?.response,
+        });
+      }
+      throw err;
     })
     .finally(() => {
       // Clear once settled (success or failure) so the next 401 can try again.

@@ -32,7 +32,7 @@ export async function login(email, password) {
  * The refresh-token cookie rides along on the request automatically.
  */
 export async function refreshAccessToken() {
-  const { data } = await api.post("/api/auth/refresh", null, {
+  const { data } = await api.post("/api/auth/refresh", {}, {
     _skipAuthRefresh: true,
   });
   const next =
