@@ -79,7 +79,7 @@ export default function StockAdjustModal({
         ring: "ring-emerald-500/20",
         text: "text-emerald-400",
         bgSoft: "bg-emerald-500/10",
-        btn: "bg-emerald-500 hover:bg-emerald-400 text-brand-900",
+        btn: "bg-emerald-500 hover:bg-emerald-400 text-on-gold",
         btnRing: "focus-visible:ring-emerald-400/50",
         Icon: PackagePlus, // inventory IN
         verb: "Add stock",
@@ -89,7 +89,7 @@ export default function StockAdjustModal({
         ring: "ring-amber-500/20",
         text: "text-amber-400",
         bgSoft: "bg-amber-500/10",
-        btn: "bg-amber-500 hover:bg-amber-400 text-brand-900",
+        btn: "bg-amber-500 hover:bg-amber-400 text-on-gold",
         btnRing: "focus-visible:ring-amber-400/50",
         Icon: PackageMinus, // inventory OUT
         verb: "Deduct stock",
@@ -122,7 +122,7 @@ export default function StockAdjustModal({
               <Icon className={clsx("w-4 h-4", accent.text)} strokeWidth={1.75} />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-white truncate">
+              <p className="text-sm font-medium text-silver-200 truncate">
                 {product.product_name}
               </p>
               <p className="text-[11px] text-silver-600 truncate">
@@ -167,7 +167,7 @@ export default function StockAdjustModal({
               disabled={submitting}
               className={clsx(
                 "block w-full rounded-lg border bg-brand-900/60 pl-10 pr-4 py-2.5",
-                "text-sm text-white placeholder:text-silver-700 tabular-nums",
+                "text-sm text-silver-200 placeholder:text-silver-700 tabular-nums",
                 "border-silver-900/80 hover:border-silver-800",
                 "focus:outline-none focus:border-gold-500/60 focus:ring-1 focus:ring-gold-500/30",
                 "transition-colors duration-150",

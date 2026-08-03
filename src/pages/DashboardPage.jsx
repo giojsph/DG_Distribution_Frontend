@@ -124,7 +124,7 @@ export default function DashboardPage() {
       {/* Page header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-white tracking-tight">
+          <h2 className="text-lg font-semibold text-silver-200 tracking-tight">
             Operations Overview
           </h2>
           <p className="text-sm text-silver-600 mt-0.5">
@@ -186,7 +186,7 @@ export default function DashboardPage() {
               <p
                 className={clsx(
                   "text-xl font-bold tracking-tight",
-                  kpi.alert ? "text-red-400" : "text-white"
+                  kpi.alert ? "text-red-400" : "text-silver-200"
                 )}
               >
                 {kpi.value}
@@ -340,7 +340,7 @@ export default function DashboardPage() {
                 ))}
                 <div className="pt-2.5 mt-1 border-t border-silver-900/40 flex items-center justify-between">
                   <span className="text-sm text-silver-500">Total</span>
-                  <span className="text-sm text-white font-semibold tabular-nums">
+                  <span className="text-sm text-silver-200 font-semibold tabular-nums">
                     78
                   </span>
                 </div>

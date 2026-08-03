@@ -7,6 +7,8 @@ import {
   PackageSearch,
   Warehouse,
   Store,
+  BadgePercent,
+  Route as RouteIcon,
   ArrowLeftRight,
   FileBarChart,
   MapPinned,
@@ -23,6 +25,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import clsx from "clsx";
+import ThemeToggle from "../components/ThemeToggle";
 
 const NAV_ITEMS = [
   { path: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -39,6 +42,8 @@ const NAV_ITEMS = [
   },
   { path: "/inventory", label: "Inventory", icon: Warehouse },
   { path: "/customers", label: "Customers", icon: Store },
+  { path: "/promos", label: "Promo Codes", icon: BadgePercent },
+  { path: "/store-visitations", label: "Store Visitations", icon: RouteIcon },
   { path: "/transactions", label: "Transactions", icon: ArrowLeftRight },
   { path: "/reports", label: "Reports", icon: FileBarChart },
   { path: "/tracking", label: "Agent Tracking", icon: MapPinned },
@@ -92,12 +97,12 @@ export default function DashboardLayout() {
         {/* Logo */}
         <div className="flex h-16 items-center gap-3 px-5 border-b border-silver-900/60">
           <div className="w-8 h-8 rounded-lg bg-gold-400 flex items-center justify-center shrink-0">
-            <span className="text-brand-900 font-bold text-sm tracking-tight">
+            <span className="text-on-gold font-bold text-sm tracking-tight">
               DG
             </span>
           </div>
           <div className="min-w-0">
-            <p className="text-white font-semibold text-sm leading-tight tracking-tight truncate">
+            <p className="text-silver-200 font-semibold text-sm leading-tight tracking-tight truncate">
               DG Distribution
             </p>
             <p className="text-silver-600 text-[10px] tracking-wider uppercase">
@@ -182,7 +187,7 @@ export default function DashboardLayout() {
               Home
             </span>
             <ChevronRight className="w-3.5 h-3.5 text-silver-700 hidden sm:block shrink-0" />
-            <h1 className="text-white text-sm font-semibold truncate">
+            <h1 className="text-silver-200 text-sm font-semibold truncate">
               {currentPage?.label || "Dashboard"}
             </h1>
           </div>
@@ -201,12 +206,14 @@ export default function DashboardLayout() {
 
           {/* Header actions */}
           <div className="flex items-center gap-1.5 ml-auto md:ml-0">
+            <ThemeToggle />
+
             <button className="relative p-2 text-silver-500 hover:text-silver-300 hover:bg-silver-900/40 rounded-lg transition-colors">
               <Bell className="w-[18px] h-[18px]" strokeWidth={1.5} />
               <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-gold-400 ring-2 ring-brand-800" />
             </button>
 
-            <button className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-gold-400 hover:bg-gold-300 text-brand-900 rounded-lg text-xs font-semibold transition-colors">
+            <button className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-gold-400 hover:bg-gold-300 text-on-gold rounded-lg text-xs font-semibold transition-colors">
               <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
               Quick Action
             </button>

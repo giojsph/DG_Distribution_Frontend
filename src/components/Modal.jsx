@@ -59,7 +59,7 @@ export default function Modal({
               {title && (
                 <h2
                   id="modal-title"
-                  className="text-base font-semibold text-white tracking-tight"
+                  className="text-base font-semibold text-silver-200 tracking-tight"
                 >
                   {title}
                 </h2>

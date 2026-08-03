@@ -49,7 +49,7 @@ export default function ConfirmDialog({
             />
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-base font-semibold text-white tracking-tight">
+            <h3 className="text-base font-semibold text-silver-200 tracking-tight">
               {title}
             </h3>
             <p className="text-sm text-silver-500 mt-1 leading-relaxed">
@@ -77,7 +77,7 @@ export default function ConfirmDialog({
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-800",
             isDanger
               ? "bg-red-500/90 text-white hover:bg-red-500 focus-visible:ring-red-500/50"
-              : "bg-gold-400 text-brand-900 hover:bg-gold-300 focus-visible:ring-gold-400/50",
+              : "bg-gold-400 text-on-gold hover:bg-gold-300 focus-visible:ring-gold-400/50",
             "disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100"
           )}
         >

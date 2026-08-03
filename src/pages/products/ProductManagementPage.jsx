@@ -126,7 +126,7 @@ export default function ProductManagementPage() {
       {/* Header */}
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h2 className="text-lg font-semibold text-white tracking-tight">
+          <h2 className="text-lg font-semibold text-silver-200 tracking-tight">
             Product Management
           </h2>
           <p className="text-sm text-silver-600 mt-0.5">
@@ -138,7 +138,7 @@ export default function ProductManagementPage() {
           onClick={openCreate}
           className={clsx(
             "inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold",
-            "bg-gold-400 text-brand-900 hover:bg-gold-300 active:scale-[0.98] transition-all duration-150",
+            "bg-gold-400 text-on-gold hover:bg-gold-300 active:scale-[0.98] transition-all duration-150",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-900"
           )}
         >
@@ -452,7 +452,7 @@ function PageButton({ children, disabled, onClick }) {
       className={clsx(
         "inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium",
         "border border-silver-900/80 text-silver-300",
-        "hover:border-silver-800 hover:text-white hover:bg-silver-900/40 transition-colors",
+        "hover:border-silver-800 hover:text-silver-200 hover:bg-silver-900/40 transition-colors",
         "disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-silver-300"
       )}
     >

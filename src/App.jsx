@@ -10,6 +10,8 @@ import ModelManagementPage from "./pages/products/ModelManagementPage";
 import ProductManagementPage from "./pages/products/ProductManagementPage";
 import InventoryManagementPage from "./pages/inventory/InventoryManagementPage";
 import CustomerManagementPage from "./pages/customers/CustomerManagementPage";
+import PromoCodesPage from "./pages/promos/PromoCodesPage";
+import StoreVisitationsPage from "./pages/storeVisitations/StoreVisitationsPage";
 
 export default function App() {
   return (
@@ -43,6 +45,12 @@ export default function App() {
 
           {/* Customers */}
           <Route path="/customers" element={<CustomerManagementPage />} />
+
+          {/* Promo codes */}
+          <Route path="/promos" element={<PromoCodesPage />} />
+
+          {/* Store visitations */}
+          <Route path="/store-visitations" element={<StoreVisitationsPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>

@@ -105,7 +105,7 @@ export default function SearchableSelect({
         <span
           className={clsx(
             "flex-1 truncate",
-            selected ? "text-white" : "text-silver-700"
+            selected ? "text-silver-200" : "text-silver-700"
           )}
         >
           {selected ? selected.label : placeholder}
@@ -137,7 +137,7 @@ export default function SearchableSelect({
               onKeyDown={handleInputKey}
               placeholder="Search..."
               className={clsx(
-                "w-full bg-transparent pl-8 pr-3 py-2 text-sm text-white",
+                "w-full bg-transparent pl-8 pr-3 py-2 text-sm text-silver-200",
                 "placeholder:text-silver-700 focus:outline-none"
               )}
             />
@@ -159,7 +159,7 @@ export default function SearchableSelect({
                       "flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer transition-colors",
                       isSelected
                         ? "bg-gold-400/10 text-gold-400"
-                        : "text-silver-300 hover:bg-silver-900/40 hover:text-white"
+                        : "text-silver-300 hover:bg-silver-900/40 hover:text-silver-200"
                     )}
                   >
                     <span className="flex-1 truncate">{opt.label}</span>

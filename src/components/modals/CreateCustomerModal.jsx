@@ -138,7 +138,7 @@ export default function CreateCustomerModal({
             disabled={!canSubmit}
             className={clsx(
               "px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-150",
-              "bg-gold-400 text-brand-900 hover:bg-gold-300 active:scale-[0.98]",
+              "bg-gold-400 text-on-gold hover:bg-gold-300 active:scale-[0.98]",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-800",
               "disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100"
             )}
@@ -192,7 +192,7 @@ function Field({
           disabled={disabled}
           className={clsx(
             "block w-full rounded-lg border bg-brand-900/60 pl-10 pr-4 py-2.5",
-            "text-sm text-white placeholder:text-silver-700",
+            "text-sm text-silver-200 placeholder:text-silver-700",
             "border-silver-900/80 hover:border-silver-800",
             "focus:outline-none focus:border-gold-500/60 focus:ring-1 focus:ring-gold-500/30",
             "transition-colors duration-150",

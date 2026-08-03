@@ -1,13 +1,43 @@
 <!doctype html>
-<html lang="en" style="background-color:#0a0a0a">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DG Distribution Management</title>
+    <!--
+      No-flicker theme bootstrap. Runs before the body renders and before
+      React mounts, so the correct background and color-scheme are in
+      place on the very first paint. Mirrors the logic in useTheme.js —
+      keep both in sync.
+    -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("theme");
+          if (t === "light") document.documentElement.classList.add("light");
+        } catch (e) {
+          /* localStorage blocked — fall through to default dark */
+        }
+      })();
+    </script>
+    <style>
+      /* Inline fallback for the very first paint — matches index.css so
+         there's no flash even if the JS bootstrap is delayed by a beat. */
+      html,
+      body,
+      #root {
+        background-color: #0a0a0a;
+      }
+      html.light,
+      html.light body,
+      html.light #root {
+        background-color: #ffffff;
+      }
+    </style>
   </head>
   <body>
-    <div id="root" style="min-height:100svh;background-color:#0a0a0a"></div>
+    <div id="root" style="min-height:100svh"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

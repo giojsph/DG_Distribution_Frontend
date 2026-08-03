@@ -55,12 +55,12 @@ export default function LoginPage() {
           <div className="animate-fade-in-up stagger-1">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-gold-400 flex items-center justify-center">
-                <span className="text-brand-900 font-bold text-lg tracking-tight">
+                <span className="text-on-gold font-bold text-lg tracking-tight">
                   DG
                 </span>
               </div>
               <div>
-                <p className="text-white font-semibold text-lg leading-tight tracking-tight">
+                <p className="text-silver-200 font-semibold text-lg leading-tight tracking-tight">
                   DG Distribution
                 </p>
                 <p className="text-silver-500 text-xs tracking-wide uppercase mt-0.5">
@@ -72,7 +72,7 @@ export default function LoginPage() {
 
           {/* Center — value statement */}
           <div className="max-w-md animate-fade-in-up stagger-3">
-            <h1 className="text-[2.5rem] xl:text-5xl font-bold text-white leading-[1.1] tracking-tight">
+            <h1 className="text-[2.5rem] xl:text-5xl font-bold text-silver-200 leading-[1.1] tracking-tight">
               Operations,{" "}
               <span className="text-gold-400">streamlined.</span>
             </h1>
@@ -106,11 +106,11 @@ export default function LoginPage() {
         <div className="lg:hidden px-6 pt-8 pb-2 animate-fade-in-up stagger-1">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-md bg-gold-400 flex items-center justify-center">
-              <span className="text-brand-900 font-bold text-sm tracking-tight">
+              <span className="text-on-gold font-bold text-sm tracking-tight">
                 DG
               </span>
             </div>
-            <p className="text-white font-semibold text-base tracking-tight">
+            <p className="text-silver-200 font-semibold text-base tracking-tight">
               DG Distribution
             </p>
           </div>
@@ -121,7 +121,7 @@ export default function LoginPage() {
           <div className="w-full max-w-[400px]">
             {/* Header */}
             <div className="mb-8 animate-fade-in-up stagger-1">
-              <h2 className="text-2xl font-semibold text-white tracking-tight">
+              <h2 className="text-2xl font-semibold text-silver-200 tracking-tight">
                 Sign in
               </h2>
               <p className="mt-2 text-silver-500 text-sm">
@@ -161,7 +161,7 @@ export default function LoginPage() {
                     placeholder="you@company.com"
                     className={clsx(
                       "block w-full rounded-lg border bg-brand-800 pl-10 pr-4 py-2.5",
-                      "text-sm text-white placeholder:text-silver-700",
+                      "text-sm text-silver-200 placeholder:text-silver-700",
                       "border-silver-800/70",
                       "transition-colors duration-150",
                       "hover:border-silver-700",
@@ -194,7 +194,7 @@ export default function LoginPage() {
                     placeholder="Enter your password"
                     className={clsx(
                       "block w-full rounded-lg border bg-brand-800 pl-10 pr-11 py-2.5",
-                      "text-sm text-white placeholder:text-silver-700",
+                      "text-sm text-silver-200 placeholder:text-silver-700",
                       "border-silver-800/70",
                       "transition-colors duration-150",
                       "hover:border-silver-700",
@@ -238,7 +238,7 @@ export default function LoginPage() {
                   >
                     {rememberMe && (
                       <svg
-                        className="w-2.5 h-2.5 text-brand-900"
+                        className="w-2.5 h-2.5 text-on-gold"
                         fill="none"
                         viewBox="0 0 24 24"
                         stroke="currentColor"
@@ -271,7 +271,7 @@ export default function LoginPage() {
                 disabled={isSubmitting}
                 className={clsx(
                   "w-full rounded-lg py-2.5 text-sm font-semibold transition-all duration-150 animate-fade-in-up stagger-5",
-                  "bg-gold-400 text-brand-900",
+                  "bg-gold-400 text-on-gold",
                   "hover:bg-gold-300",
                   "active:scale-[0.98]",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-brand-900",

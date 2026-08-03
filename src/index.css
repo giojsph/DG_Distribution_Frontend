@@ -1,12 +1,24 @@
 @import "tailwindcss";
 
-@theme {
-  --color-brand-900: #0a0a0a;
-  --color-brand-800: #141414;
-  --color-brand-700: #1c1c1c;
-  --color-brand-600: #262626;
-  --color-brand-500: #333333;
+/**
+ * Theming model
+ * ─────────────
+ * Themes swap at the CSS-variable level — the `bg-brand-800` /
+ * `text-silver-300` etc. classes the codebase already uses stay
+ * unchanged; their underlying CSS variables resolve to different
+ * concrete colors based on `<html class="light">` vs the default dark.
+ *
+ * Three classes of token:
+ *   • gold-*    — brand identity, stable across both modes
+ *   • on-gold   — text on gold buttons, always dark (AA contrast)
+ *   • brand-*   — surfaces (page bg, cards, badges). Flip dark↔light.
+ *   • silver-*  — neutral scale (text, borders, hover bg).
+ *                 Scale is *inverted* in light mode so the semantic
+ *                 stays: silver-300 = primary text in both.
+ */
 
+@theme {
+  /* Brand color — identical in both themes */
   --color-gold-50: #fdf8ed;
   --color-gold-100: #f9edcc;
   --color-gold-200: #f2d994;
@@ -18,6 +30,17 @@
   --color-gold-800: #6e4a1a;
   --color-gold-900: #5a3d18;
 
+  /* Text on gold — always dark, for AA contrast on every gold button */
+  --color-on-gold: #0a0a0a;
+
+  /* Surfaces — dark defaults */
+  --color-brand-900: #0a0a0a;
+  --color-brand-800: #141414;
+  --color-brand-700: #1c1c1c;
+  --color-brand-600: #262626;
+  --color-brand-500: #333333;
+
+  /* Neutrals — graded for dark UI by default */
   --color-silver-50: #f8f8f9;
   --color-silver-100: #f0f0f2;
   --color-silver-200: #e2e2e6;
@@ -32,9 +55,50 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
+/**
+ * Light theme overrides
+ * ─────────────────────
+ * Same variable names → different values. Every component that uses
+ * `bg-brand-800`, `text-silver-300`, `border-silver-900/60`, etc. will
+ * automatically pick up the right tone without any class changes.
+ *
+ * The silver scale is intentionally *flipped* so the semantic carries:
+ *   - dark mode: silver-300 is light → reads as primary text on dark bg
+ *   - light mode: silver-300 is dark → reads as primary text on light bg
+ */
+:root.light {
+  /* Surfaces */
+  --color-brand-900: #ffffff;  /* page bg                       */
+  --color-brand-800: #f7f8fa;  /* elevated cards / nav bg       */
+  --color-brand-700: #eef0f3;  /* badges, avatar bg, pill bg    */
+  --color-brand-600: #e3e6eb;
+  --color-brand-500: #d4d8de;
+
+  /* Neutrals — inverted scale */
+  --color-silver-50:  #1a1a1f;
+  --color-silver-100: #2a2a31;
+  --color-silver-200: #3e3e47;
+  --color-silver-300: #2a2a31;  /* primary text  */
+  --color-silver-400: #3e3e47;  /* secondary     */
+  --color-silver-500: #585863;  /* tertiary      */
+  --color-silver-600: #6e6e7a;  /* muted         */
+  --color-silver-700: #8a8a95;  /* hint, sub-muted, placeholder */
+  --color-silver-800: #d4d4da;  /* light borders */
+  --color-silver-900: #e2e2e6;  /* subtle borders & hover bg    */
+
+  color-scheme: light;
+}
+
+:root:not(.light) {
+  color-scheme: dark;
+}
+
 @layer base {
-  html, body, #root {
-    background-color: #0a0a0a;
+  html,
+  body,
+  #root {
+    background-color: var(--color-brand-900);
+    transition: background-color 200ms ease;
   }
   #root {
     min-height: 100svh;
@@ -167,5 +231,10 @@
     animation: none;
     opacity: 1;
     transform: none;
+  }
+  html,
+  body,
+  #root {
+    transition: none;
   }
 }
