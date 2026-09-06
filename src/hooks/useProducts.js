@@ -9,10 +9,10 @@ import { getProducts } from "../services/product";
  * loads — feels noticeably smoother than blanking the table on every
  * page click.
  */
-export default function useProducts({ page = 1, limit = 10, category = "" } = {}) {
+export default function useProducts({ page = 1, limit = 10, category = "", status = "active" } = {}) {
   return useQuery({
-    queryKey: ["products", { page, limit, category }],
-    queryFn: () => getProducts({ page, limit, category }),
+    queryKey: ["products", { page, limit, category, status }],
+    queryFn: () => getProducts({ page, limit, category, status }),
     placeholderData: keepPreviousData,
   });
 }

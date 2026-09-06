@@ -6,11 +6,13 @@ import api from "../lib/api";
  * page component normalize.
  *
  * `category` is optional; pass an empty string (or omit) to skip the
- * filter — that's how the API spec defines it.
+ * filter — that's how the API spec defines it. `status` mirrors the same
+ * "active" | "deleted" | "all" filter the users list uses — defaults to
+ * "active" so every existing call site keeps seeing what it always has.
  */
-export async function getProducts({ page = 1, limit = 10, category = "" } = {}) {
+export async function getProducts({ page = 1, limit = 10, category = "", status = "active" } = {}) {
   const { data } = await api.get("/api/product/", {
-    params: { page, limit, category },
+    params: { page, limit, category, status },
   });
   return data;
 }
@@ -45,5 +47,14 @@ export async function updateProduct({ id, modelId, productName, price, category 
 
 export async function deleteProduct(id) {
   const { data } = await api.delete(`/api/product/${id}`);
+  return data;
+}
+
+/**
+ * Undo a soft delete. Only meaningful for a product currently in the
+ * "deleted" list — the backend 400s if it isn't actually deleted.
+ */
+export async function restoreProduct(id) {
+  const { data } = await api.patch(`/api/product/${id}/restore`);
   return data;
 }

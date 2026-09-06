@@ -9,9 +9,11 @@ import {
   X,
   Pencil,
   Trash2,
+  Sparkles,
 } from "lucide-react";
 import clsx from "clsx";
 import CreateCustomerModal from "../../components/modals/CreateCustomerModal";
+import StoreRecommendationsModal from "../../components/modals/StoreRecommendationsModal";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import Toast from "../../components/Toast";
 import useCustomers from "../../hooks/useCustomers";
@@ -28,6 +30,7 @@ const STATUS_OPTIONS = [
 export default function CustomerManagementPage() {
   const [status, setStatus] = useState("active");
   const [formModal, setFormModal] = useState({ open: false, customer: null });
+  const [recsTarget, setRecsTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState({ open: false, message: "", variant: "success" });
 
@@ -207,7 +210,7 @@ export default function CustomerManagementPage() {
                 <th className="px-5 py-2.5 font-semibold">Contact</th>
                 <th className="px-5 py-2.5 font-semibold">Address</th>
                 <th className="px-5 py-2.5 font-semibold">Created</th>
-                <th className="px-5 py-2.5 font-semibold text-right w-32">Actions</th>
+                <th className="px-5 py-2.5 font-semibold text-right w-40">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -239,6 +242,7 @@ export default function CustomerManagementPage() {
                     customer={c}
                     onEdit={() => openEdit(c)}
                     onDelete={() => setDeleteTarget(c)}
+                    onViewRecommendations={() => setRecsTarget(c)}
                   />
                 ))
               )}
@@ -253,6 +257,12 @@ export default function CustomerManagementPage() {
         customer={formModal.customer}
         onClose={closeForm}
         onSubmit={handleSubmit}
+      />
+
+      <StoreRecommendationsModal
+        open={Boolean(recsTarget)}
+        customer={recsTarget}
+        onClose={() => setRecsTarget(null)}
       />
 
       <ConfirmDialog
@@ -281,7 +291,7 @@ export default function CustomerManagementPage() {
 
 /* ── sub-components ─────────────────────────────────── */
 
-function CustomerRow({ customer, onEdit, onDelete }) {
+function CustomerRow({ customer, onEdit, onDelete, onViewRecommendations }) {
   const initial = (customer.store_name || "?").charAt(0).toUpperCase();
   return (
     <tr className="border-t border-silver-900/30 hover:bg-brand-900/20 transition-colors">
@@ -328,6 +338,13 @@ function CustomerRow({ customer, onEdit, onDelete }) {
       </td>
       <td className="px-5 py-3">
         <div className="flex items-center justify-end gap-1">
+          <IconButton
+            onClick={onViewRecommendations}
+            aria-label={`View product recommendations for ${customer.store_name}`}
+            title="Product recommendations"
+          >
+            <Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} />
+          </IconButton>
           <IconButton
             onClick={onEdit}
             aria-label={`Edit ${customer.store_name}`}

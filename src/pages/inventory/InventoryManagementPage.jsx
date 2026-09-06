@@ -9,6 +9,8 @@ import {
   Search,
   Plus,
   Minus,
+  Pencil,
+  Check,
   TriangleAlert,
 } from "lucide-react";
 import clsx from "clsx";
@@ -17,6 +19,7 @@ import Toast from "../../components/Toast";
 import useProducts from "../../hooks/useProducts";
 import useAddStock from "../../hooks/useAddStock";
 import useDeductStock from "../../hooks/useDeductStock";
+import useUpdateReorderLevel from "../../hooks/useUpdateReorderLevel";
 import { PRODUCT_CATEGORIES } from "../../components/modals/CreateProductModal";
 
 const PAGE_SIZE = 10;
@@ -31,6 +34,14 @@ export default function InventoryManagementPage() {
   const productsQuery = useProducts({ page, limit: PAGE_SIZE, category });
   const addMutation = useAddStock();
   const deductMutation = useDeductStock();
+  const reorderLevelMutation = useUpdateReorderLevel({
+    onSuccess: () => showToast("Reorder level updated."),
+    onError: (err) =>
+      showToast(
+        err?.response?.data?.message || err?.response?.data?.error || "Failed to update reorder level.",
+        "error"
+      ),
+  });
 
   const rawProducts = productsQuery.data?.data ?? [];
   const meta = productsQuery.data?.meta ?? {};
@@ -237,8 +248,15 @@ export default function InventoryManagementPage() {
                     key={p.id}
                     product={p}
                     pending={isMutatingFor(p.id, addMutation, deductMutation)}
+                    reorderPending={
+                      reorderLevelMutation.isPending &&
+                      reorderLevelMutation.variables?.productId === p.id
+                    }
                     onAdd={() => openAdjust("add", p)}
                     onDeduct={() => openAdjust("deduct", p)}
+                    onSaveReorderLevel={(reorderLevel) =>
+                      reorderLevelMutation.mutate({ productId: p.id, reorderLevel })
+                    }
                   />
                 ))
               )}
@@ -295,12 +313,26 @@ export default function InventoryManagementPage() {
 
 /* ── sub-components ─────────────────────────────────── */
 
-function InventoryRow({ product, pending, onAdd, onDeduct }) {
+function InventoryRow({ product, pending, reorderPending, onAdd, onDeduct, onSaveReorderLevel }) {
   const stock = Number(product.stock ?? 0);
   const reorder = product.reorder_level;
   const isLow = reorder != null && stock <= Number(reorder);
   const isOut = stock <= 0;
   const initial = (product.product_name || "?").charAt(0).toUpperCase();
+  const [editingReorder, setEditingReorder] = useState(false);
+  const [reorderInput, setReorderInput] = useState(reorder ?? "");
+
+  const startEditReorder = () => {
+    setReorderInput(reorder ?? "");
+    setEditingReorder(true);
+  };
+
+  const saveReorder = () => {
+    const value = Number(reorderInput);
+    if (!Number.isInteger(value) || value < 0) return;
+    onSaveReorderLevel(value);
+    setEditingReorder(false);
+  };
 
   return (
     <tr className="border-t border-silver-900/30 hover:bg-brand-900/20 transition-colors">
@@ -328,7 +360,44 @@ function InventoryRow({ product, pending, onAdd, onDeduct }) {
         <StockBadge stock={stock} isOut={isOut} isLow={isLow} />
       </td>
       <td className="px-5 py-3 text-right text-silver-500 text-[13px] tabular-nums">
-        {reorder != null ? reorder : <span className="text-silver-700">—</span>}
+        {editingReorder ? (
+          <div className="flex items-center justify-end gap-1">
+            <input
+              type="number"
+              inputMode="numeric"
+              min="0"
+              step="1"
+              autoFocus
+              value={reorderInput}
+              onChange={(e) => setReorderInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") saveReorder();
+                if (e.key === "Escape") setEditingReorder(false);
+              }}
+              disabled={reorderPending}
+              className="w-16 rounded-md border border-silver-800 bg-brand-900/60 px-1.5 py-0.5 text-right text-xs text-silver-200 focus:outline-none focus:border-gold-500/60"
+            />
+            <button
+              type="button"
+              onClick={saveReorder}
+              disabled={reorderPending}
+              title="Save"
+              className="p-1 text-emerald-400 hover:bg-emerald-500/10 rounded transition-colors disabled:opacity-40"
+            >
+              <Check className="w-3 h-3" strokeWidth={2.5} />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={startEditReorder}
+            className="inline-flex items-center gap-1 hover:text-silver-300 transition-colors group"
+            title="Edit reorder level"
+          >
+            {reorder != null ? reorder : <span className="text-silver-700">—</span>}
+            <Pencil className="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 transition-opacity" strokeWidth={2} />
+          </button>
+        )}
       </td>
       <td className="px-5 py-3">
         <div className="flex items-center justify-end gap-1.5">

@@ -6,26 +6,35 @@ import {
   Filter,
   X,
   Search,
+  Repeat,
+  Trash2,
 } from "lucide-react";
 import clsx from "clsx";
 import AssignRoutesModal from "../../components/modals/AssignRoutesModal";
+import ReassignRouteModal from "../../components/modals/ReassignRouteModal";
+import ConfirmDialog from "../../components/ConfirmDialog";
 import Toast from "../../components/Toast";
 import useStoreVisits from "../../hooks/useStoreVisits";
 import useCreateStoreVisits from "../../hooks/useCreateStoreVisits";
+import useDeleteStoreVisit from "../../hooks/useDeleteStoreVisit";
 import useUsers from "../../hooks/useUsers";
 import useCustomers from "../../hooks/useCustomers";
 
+// Values must match the backend's GetAssignedResponseDTO.status exactly
+// ("NOT VISITED" | "ONGOING" | "VISITED") — labels are just for display.
 const STATUS_OPTIONS = [
   { value: "", label: "All statuses" },
   { value: "NOT VISITED", label: "Not visited" },
   { value: "ONGOING", label: "Ongoing" },
-  { value: "COMPLETED", label: "Completed" },
+  { value: "VISITED", label: "Completed" },
 ];
 
 export default function StoreVisitationsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
+  const [reassignTarget, setReassignTarget] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState({ open: false, message: "", variant: "success" });
 
   const visitsQuery = useStoreVisits();
@@ -36,6 +45,18 @@ export default function StoreVisitationsPage() {
   const usersQuery = useUsers(1, 200);
   const customersQuery = useCustomers({ status: "active" });
   const createMutation = useCreateStoreVisits();
+  const deleteMutation = useDeleteStoreVisit({
+    onSuccess: (data) => {
+      setDeleteTarget(null);
+      showToast(data?.message || "Route cancelled.");
+    },
+    onError: (err) => {
+      showToast(
+        err?.response?.data?.message || err?.response?.data?.error || "Failed to cancel route.",
+        "error"
+      );
+    },
+  });
 
   const visits = visitsQuery.data?.data ?? [];
 
@@ -88,7 +109,7 @@ export default function StoreVisitationsPage() {
     for (const v of visits) {
       const s = String(v.status || "").toUpperCase();
       if (s === "ONGOING") ongoing += 1;
-      else if (s === "COMPLETED") completed += 1;
+      else if (s === "VISITED") completed += 1;
       else notVisited += 1;
     }
     return { notVisited, ongoing, completed };
@@ -228,6 +249,7 @@ export default function StoreVisitationsPage() {
                 <th className="px-5 py-2.5 font-semibold">Time out</th>
                 <th className="px-5 py-2.5 font-semibold text-right">Duration</th>
                 <th className="px-5 py-2.5 font-semibold">Status</th>
+                <th className="px-5 py-2.5 font-semibold text-right w-40">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -235,7 +257,7 @@ export default function StoreVisitationsPage() {
                 <SkeletonRows rows={6} />
               ) : visitsQuery.isError ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-10">
+                  <td colSpan={8} className="px-5 py-10">
                     <div className="flex items-start gap-2.5 text-sm text-red-400">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
                       <span>
@@ -248,14 +270,22 @@ export default function StoreVisitationsPage() {
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-12 text-center text-sm text-silver-600">
+                  <td colSpan={8} className="px-5 py-12 text-center text-sm text-silver-600">
                     {search || statusFilter
                       ? "No visits match the current filters."
                       : "No assigned routes yet — assign your first one."}
                   </td>
                 </tr>
               ) : (
-                filtered.map((v) => <VisitRow key={v.id} visit={v} />)
+                filtered.map((v) => (
+                  <VisitRow
+                    key={v.id}
+                    visit={v}
+                    deletePending={deleteMutation.isPending && deleteMutation.variables === v.id}
+                    onReassign={() => setReassignTarget(v)}
+                    onDelete={() => setDeleteTarget(v)}
+                  />
+                ))
               )}
             </tbody>
           </table>
@@ -270,6 +300,31 @@ export default function StoreVisitationsPage() {
         customers={customerOptions}
       />
 
+      <ReassignRouteModal
+        open={Boolean(reassignTarget)}
+        visit={reassignTarget}
+        agents={agentOptions}
+        customers={customerOptions}
+        onClose={() => setReassignTarget(null)}
+        onSuccess={(data) => {
+          setReassignTarget(null);
+          showToast(data?.message || "Route reassigned.");
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => deleteMutation.mutate(deleteTarget.id)}
+        title="Cancel this route?"
+        message={
+          deleteTarget
+            ? `The assigned visit to "${deleteTarget.store_name}" will be removed. This can't be undone.`
+            : ""
+        }
+        confirmLabel="Cancel route"
+      />
+
       <Toast
         open={toast.open}
         onClose={() => setToast((t) => ({ ...t, open: false }))}
@@ -282,8 +337,11 @@ export default function StoreVisitationsPage() {
 
 /* ── sub-components ─────────────────────────────────── */
 
-function VisitRow({ visit }) {
+function VisitRow({ visit, deletePending, onReassign, onDelete }) {
   const initial = (visit.store_name || "?").charAt(0).toUpperCase();
+  // Reassign/cancel only make sense before the agent has started the
+  // visit — the backend rejects both once time_in/time_out is set.
+  const canEdit = String(visit.status || "").toUpperCase() === "NOT VISITED";
   return (
     <tr className="border-t border-silver-900/30 hover:bg-brand-900/20 transition-colors">
       <td className="px-5 py-3">
@@ -316,6 +374,27 @@ function VisitRow({ visit }) {
       <td className="px-5 py-3">
         <StatusBadge status={visit.status} />
       </td>
+      <td className="px-5 py-3">
+        {canEdit ? (
+          <div className="flex items-center justify-end gap-1.5">
+            <ActionButton onClick={onReassign} aria-label={`Reassign ${visit.store_name}`} title="Reassign">
+              <Repeat className="w-3 h-3" strokeWidth={2.5} />
+              Reassign
+            </ActionButton>
+            <ActionButton
+              variant="danger"
+              onClick={onDelete}
+              disabled={deletePending}
+              aria-label={`Cancel route to ${visit.store_name}`}
+              title="Cancel route"
+            >
+              <Trash2 className="w-3 h-3" strokeWidth={2.5} />
+            </ActionButton>
+          </div>
+        ) : (
+          <span className="block text-right text-[11px] text-silver-700">In progress</span>
+        )}
+      </td>
     </tr>
   );
 }
@@ -323,7 +402,7 @@ function VisitRow({ visit }) {
 function StatusBadge({ status }) {
   const s = String(status || "").toUpperCase();
   const palette =
-    s === "COMPLETED"
+    s === "VISITED"
       ? { dot: "bg-emerald-400", bg: "bg-emerald-500/10 text-emerald-400", label: "Completed" }
       : s === "ONGOING"
       ? { dot: "bg-amber-400", bg: "bg-amber-500/10 text-amber-400", label: "Ongoing" }
@@ -360,6 +439,24 @@ function StatChip({ color, value, label }) {
   );
 }
 
+function ActionButton({ children, variant, ...rest }) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      className={clsx(
+        "inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors",
+        variant === "danger"
+          ? "text-red-400 hover:text-red-300 hover:bg-red-500/10 ring-1 ring-red-500/20"
+          : "text-silver-400 hover:text-silver-200 hover:bg-silver-900/50 ring-1 ring-silver-800",
+        "disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
 function SkeletonRows({ rows = 6 }) {
   return Array.from({ length: rows }).map((_, i) => (
     <tr key={i} className="border-t border-silver-900/30">
@@ -375,6 +472,7 @@ function SkeletonRows({ rows = 6 }) {
       <td className="px-5 py-3"><div className="h-3 w-24 rounded bg-silver-900/50 animate-pulse" /></td>
       <td className="px-5 py-3"><div className="h-3 w-12 rounded bg-silver-900/50 animate-pulse ml-auto" /></td>
       <td className="px-5 py-3"><div className="h-3 w-20 rounded bg-silver-900/50 animate-pulse" /></td>
+      <td className="px-5 py-3"><div className="h-3 w-24 rounded bg-silver-900/50 animate-pulse ml-auto" /></td>
     </tr>
   ));
 }

@@ -9,6 +9,8 @@ import {
   X,
   Pencil,
   Trash2,
+  ArchiveRestore,
+  Trash,
 } from "lucide-react";
 import clsx from "clsx";
 import CreateProductModal, {
@@ -20,6 +22,7 @@ import useProducts from "../../hooks/useProducts";
 import useCreateProduct from "../../hooks/useCreateProduct";
 import useUpdateProduct from "../../hooks/useUpdateProduct";
 import useDeleteProduct from "../../hooks/useDeleteProduct";
+import useRestoreProduct from "../../hooks/useRestoreProduct";
 import useModels from "../../hooks/useModels";
 
 const PAGE_SIZE = 10;
@@ -27,15 +30,29 @@ const PAGE_SIZE = 10;
 export default function ProductManagementPage() {
   const [page, setPage] = useState(1);
   const [category, setCategory] = useState(""); // "" = all categories
+  const [showDeleted, setShowDeleted] = useState(false);
   const [formModal, setFormModal] = useState({ open: false, product: null });
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState({ open: false, message: "", variant: "success" });
 
-  const productsQuery = useProducts({ page, limit: PAGE_SIZE, category });
+  const productsQuery = useProducts({
+    page,
+    limit: PAGE_SIZE,
+    category,
+    status: showDeleted ? "deleted" : "active",
+  });
   const modelsQuery = useModels();
   const createMutation = useCreateProduct();
   const updateMutation = useUpdateProduct();
   const deleteMutation = useDeleteProduct();
+  const restoreMutation = useRestoreProduct({
+    onSuccess: (data) => showToast(data?.message || "Product restored."),
+    onError: (err) =>
+      showToast(
+        err?.response?.data?.message || err?.response?.data?.error || "Failed to restore product.",
+        "error"
+      ),
+  });
 
   const products = productsQuery.data?.data ?? [];
   const meta = productsQuery.data?.meta ?? {};
@@ -121,6 +138,11 @@ export default function ProductManagementPage() {
     setPage(1); // reset to first page whenever the filter changes
   };
 
+  const toggleShowDeleted = () => {
+    setShowDeleted((v) => !v);
+    setPage(1);
+  };
+
   return (
     <div className="px-4 lg:px-6 py-5 space-y-5">
       {/* Header */}
@@ -151,7 +173,24 @@ export default function ProductManagementPage() {
       <div className="rounded-xl border border-silver-900/60 bg-brand-800/40 overflow-hidden">
         <div className="flex items-center gap-3 px-5 py-3.5 border-b border-silver-900/40 flex-wrap">
           <PackageSearch className="w-4 h-4 text-gold-400" strokeWidth={1.5} />
-          <h3 className="text-sm font-medium text-silver-300">All products</h3>
+          <h3 className="text-sm font-medium text-silver-300">
+            {showDeleted ? "Deleted products" : "All products"}
+          </h3>
+
+          {/* Active/deleted toggle */}
+          <button
+            type="button"
+            onClick={toggleShowDeleted}
+            className={clsx(
+              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors",
+              showDeleted
+                ? "bg-gold-400/10 text-gold-400 ring-1 ring-gold-400/30"
+                : "text-silver-500 hover:text-silver-300 hover:bg-silver-900/40 ring-1 ring-silver-900/80"
+            )}
+          >
+            <Trash className="w-3 h-3" strokeWidth={2} />
+            {showDeleted ? "Viewing deleted" : "Show deleted"}
+          </button>
 
           {/* Category filter */}
           <div className="flex items-center gap-1.5 ml-2">
@@ -227,7 +266,9 @@ export default function ProductManagementPage() {
               ) : products.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-5 py-12 text-center text-sm text-silver-600">
-                    {category
+                    {showDeleted
+                      ? "No deleted products."
+                      : category
                       ? `No products in “${category}”.`
                       : "No products yet — create your first one."}
                   </td>
@@ -237,8 +278,11 @@ export default function ProductManagementPage() {
                   <ProductRow
                     key={p.id}
                     product={p}
+                    showDeleted={showDeleted}
+                    restorePending={restoreMutation.isPending && restoreMutation.variables === p.id}
                     onEdit={() => openEdit(p)}
                     onDelete={() => setDeleteTarget(p)}
+                    onRestore={() => restoreMutation.mutate(p.id)}
                   />
                 ))
               )}
@@ -308,7 +352,7 @@ export default function ProductManagementPage() {
 
 /* ── sub-components ─────────────────────────────────── */
 
-function ProductRow({ product, onEdit, onDelete }) {
+function ProductRow({ product, showDeleted, restorePending, onEdit, onDelete, onRestore }) {
   const initial = (product.product_name || "?").charAt(0).toUpperCase();
   const stock = Number(product.stock ?? 0);
   const reorder = Number(product.reorder_level ?? 0);
@@ -349,21 +393,39 @@ function ProductRow({ product, onEdit, onDelete }) {
       </td>
       <td className="px-5 py-3">
         <div className="flex items-center justify-end gap-1">
-          <IconButton
-            onClick={onEdit}
-            aria-label={`Edit ${product.product_name}`}
-            title="Edit"
-          >
-            <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
-          </IconButton>
-          <IconButton
-            onClick={onDelete}
-            aria-label={`Delete ${product.product_name}`}
-            title="Delete"
-            variant="danger"
-          >
-            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-          </IconButton>
+          {showDeleted ? (
+            <button
+              type="button"
+              onClick={onRestore}
+              disabled={restorePending}
+              className={clsx(
+                "inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors",
+                "text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 ring-1 ring-emerald-500/20",
+                "disabled:opacity-40 disabled:cursor-not-allowed"
+              )}
+            >
+              <ArchiveRestore className="w-3 h-3" strokeWidth={2} />
+              {restorePending ? "Restoring..." : "Restore"}
+            </button>
+          ) : (
+            <>
+              <IconButton
+                onClick={onEdit}
+                aria-label={`Edit ${product.product_name}`}
+                title="Edit"
+              >
+                <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </IconButton>
+              <IconButton
+                onClick={onDelete}
+                aria-label={`Delete ${product.product_name}`}
+                title="Delete"
+                variant="danger"
+              >
+                <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </IconButton>
+            </>
+          )}
         </div>
       </td>
     </tr>

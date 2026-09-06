@@ -9,25 +9,26 @@ import {
   Store,
   BadgePercent,
   Route as RouteIcon,
-  ArrowLeftRight,
-  FileBarChart,
+  ClipboardList,
+  ClipboardCheck,
   MapPinned,
-  TrendingUp,
+  Target,
+  FileBarChart,
   Settings,
   LogOut,
-  Search,
-  Bell,
-  Plus,
   Menu,
   X,
   ChevronRight,
   ChevronDown,
-  RefreshCw,
 } from "lucide-react";
 import clsx from "clsx";
 import ThemeToggle from "../components/ThemeToggle";
+import useCurrentUser from "../hooks/useCurrentUser";
 
-const NAV_ITEMS = [
+// Admin-only items — these map 1:1 to routes gated by RoleRoute in App.jsx.
+// Keep this list in sync with App.jsx's allowedRoles={["ADMIN"]} routes so
+// the sidebar never advertises a page a role can't actually open.
+const ADMIN_NAV_ITEMS = [
   { path: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { path: "/users", label: "Users & Roles", icon: Users },
   {
@@ -44,10 +45,18 @@ const NAV_ITEMS = [
   { path: "/customers", label: "Customers", icon: Store },
   { path: "/promos", label: "Promo Codes", icon: BadgePercent },
   { path: "/store-visitations", label: "Store Visitations", icon: RouteIcon },
-  { path: "/transactions", label: "Transactions", icon: ArrowLeftRight },
+  { path: "/daily-reports", label: "Daily Reports", icon: ClipboardCheck },
+  { path: "/agent-activity", label: "Agent Activity", icon: MapPinned },
   { path: "/reports", label: "Reports", icon: FileBarChart },
-  { path: "/tracking", label: "Agent Tracking", icon: MapPinned },
-  { path: "/analytics", label: "Analytics", icon: TrendingUp },
+];
+
+// Agent-only items — keep in sync with App.jsx's allowedRoles={["USER"]}
+// routes. "My Routes" lives at /dashboard itself (DashboardPage renders it
+// for non-admins) rather than a separate path.
+const AGENT_NAV_ITEMS = [
+  { path: "/dashboard", label: "My Routes", icon: LayoutDashboard },
+  { path: "/daily-report", label: "Daily Report", icon: ClipboardList },
+  { path: "/my-performance", label: "My Performance", icon: Target },
 ];
 
 const BOTTOM_ITEMS = [
@@ -57,7 +66,9 @@ const BOTTOM_ITEMS = [
 export default function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
-  const { user, logout: doLogout } = useAuth();
+  const { user, logout: doLogout, isAdmin } = useAuth();
+  const { data: profile } = useCurrentUser();
+  const NAV_ITEMS = isAdmin ? ADMIN_NAV_ITEMS : AGENT_NAV_ITEMS;
 
   // Flatten parent + children so the breadcrumb can pick the deepest match
   // (child route label wins over its parent group).
@@ -69,8 +80,9 @@ export default function DashboardLayout() {
     .sort((a, b) => b.path.length - a.path.length)
     .find((i) => location.pathname === i.path || location.pathname.startsWith(i.path + "/"));
 
-  const displayName = user?.name || user?.email?.split("@")[0] || "User";
-  const displayRole = user?.role || "—";
+  const displayName =
+    profile?.name || user?.name || user?.email?.split("@")[0] || "User";
+  const displayRole = profile?.role || user?.role || "—";
   const initials = (displayName.split(" ").map((p) => p[0]).join("") || "U")
     .slice(0, 2)
     .toUpperCase();
@@ -192,37 +204,9 @@ export default function DashboardLayout() {
             </h1>
           </div>
 
-          {/* Search */}
-          <div className="hidden md:flex items-center flex-1 max-w-xs ml-auto">
-            <div className="relative w-full">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-silver-600" />
-              <input
-                type="text"
-                placeholder="Search..."
-                className="w-full bg-brand-900/60 border border-silver-900/80 rounded-lg pl-9 pr-4 py-1.5 text-sm text-silver-300 placeholder:text-silver-700 focus:outline-none focus:border-silver-700 transition-colors"
-              />
-            </div>
-          </div>
-
           {/* Header actions */}
-          <div className="flex items-center gap-1.5 ml-auto md:ml-0">
+          <div className="flex items-center gap-1.5 ml-auto">
             <ThemeToggle />
-
-            <button className="relative p-2 text-silver-500 hover:text-silver-300 hover:bg-silver-900/40 rounded-lg transition-colors">
-              <Bell className="w-[18px] h-[18px]" strokeWidth={1.5} />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-gold-400 ring-2 ring-brand-800" />
-            </button>
-
-            <button className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-gold-400 hover:bg-gold-300 text-on-gold rounded-lg text-xs font-semibold transition-colors">
-              <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
-              Quick Action
-            </button>
-
-            {/* Sync indicator */}
-            <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 text-[11px] text-silver-600">
-              <RefreshCw className="w-3 h-3" />
-              <span>Synced 2m ago</span>
-            </div>
 
             {/* Profile */}
             <div className="flex items-center gap-2.5 pl-2.5 ml-1.5 border-l border-silver-900/60">
@@ -391,3 +375,4 @@ function SidebarLink({ item, onNavigate }) {
     </NavLink>
   );
 }
+

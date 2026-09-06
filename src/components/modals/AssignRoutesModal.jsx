@@ -3,6 +3,7 @@ import { User, Store, Calendar, Plus, Trash2, AlertCircle } from "lucide-react";
 import clsx from "clsx";
 import Modal from "../Modal";
 import SearchableSelect from "../SearchableSelect";
+import { todayDateString, toMidnightUtcISOString } from "../../utils/date";
 
 /**
  * Assign-routes modal.
@@ -92,9 +93,7 @@ export default function AssignRoutesModal({
         userId,
         visits: completeVisits.map((v) => ({
           customer_id: v.customerId,
-          // Send midnight UTC so the backend stores a clean date — matches
-          // the response shape (visit_date ends in T00:00:00.000Z).
-          visit_date: new Date(`${v.dateString}T00:00:00Z`).toISOString(),
+          visit_date: toMidnightUtcISOString(v.dateString),
         })),
       });
     } catch (err) {
@@ -236,7 +235,7 @@ export default function AssignRoutesModal({
                               /* older browser — fall back to native behavior */
                             }
                           }}
-                          min={todayString()}
+                          min={todayDateString()}
                           disabled={submitting}
                           className={clsx(
                             "block w-full rounded-lg border bg-brand-900/60 pl-9 pr-3 py-2",
@@ -322,12 +321,4 @@ let _rowSeq = 0;
 function blankVisit() {
   _rowSeq += 1;
   return { id: `row-${_rowSeq}`, customerId: "", dateString: "" };
-}
-
-function todayString() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
 }

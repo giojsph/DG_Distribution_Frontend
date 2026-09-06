@@ -1,27 +1,38 @@
 import { useState } from "react";
 import {
   UserPlus,
-  ShieldAlert,
   AlertCircle,
   ChevronLeft,
   ChevronRight,
   Users as UsersIcon,
+  Pencil,
+  Power,
+  PowerOff,
+  Target,
 } from "lucide-react";
 import clsx from "clsx";
 import useAuth from "../../hooks/useAuth";
 import useUsers from "../../hooks/useUsers";
+import useToggleUserActive from "../../hooks/useToggleUserActive";
 import CreateUserModal from "../../components/CreateUserModal";
+import EditUserModal from "../../components/EditUserModal";
+import SetQuotaModal from "../../components/modals/SetQuotaModal";
+import ConfirmDialog from "../../components/ConfirmDialog";
 import Toast from "../../components/Toast";
 
 const PAGE_SIZE = 10;
 
 export default function UserManagementPage() {
-  const { isAdmin, role } = useAuth();
+  const { user: currentUser } = useAuth();
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState(null);
+  const [quotaTarget, setQuotaTarget] = useState(null);
+  const [deactivateTarget, setDeactivateTarget] = useState(null);
   const [toast, setToast] = useState({ open: false, message: "", variant: "success" });
 
   const { data, isLoading, isError, error, isFetching } = useUsers(page, PAGE_SIZE);
+  const toggleActiveMutation = useToggleUserActive();
 
   // Tolerant response shape parsing — backend may use users/data/items
   // and meta may live on data.meta, data.pagination, or be flat on the root.
@@ -35,35 +46,37 @@ export default function UserManagementPage() {
   const hasPrev = currentPage > 1;
   const hasNext = currentPage < totalPages;
 
-  /* ── Non-admin gate ─────────────────────────────────── */
+  // Non-admins can't reach this page at all — RoleRoute (src/routes/RoleRoute.jsx)
+  // redirects them to /dashboard before this component ever mounts.
 
-  if (!isAdmin) {
-    return (
-      <div className="px-4 lg:px-6 py-5">
-        <PageHeader />
-        <div className="max-w-xl rounded-xl border border-silver-900/60 bg-brand-800/40 p-8 flex items-start gap-4">
-          <div className="w-10 h-10 rounded-lg bg-red-500/10 flex items-center justify-center shrink-0">
-            <ShieldAlert className="w-5 h-5 text-red-400" strokeWidth={1.5} />
-          </div>
-          <div>
-            <h3 className="text-silver-200 font-semibold text-base">
-              Admin access required
-            </h3>
-            <p className="text-sm text-silver-500 mt-1 leading-relaxed">
-              Managing user accounts is restricted to administrators. Your
-              current role is{" "}
-              <span className="text-silver-300 font-medium">
-                {role || "unverified"}
-              </span>
-              . Contact a system administrator if you believe this is an error.
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const showToast = (message, variant = "success") =>
+    setToast({ open: true, message, variant });
 
-  /* ── Admin view ─────────────────────────────────────── */
+  const handleToggleActive = async (targetUser, active) => {
+    try {
+      const res = await toggleActiveMutation.mutateAsync({
+        id: targetUser.id ?? targetUser._id,
+        active,
+      });
+      showToast(
+        res?.message ||
+          (active ? `Activated "${targetUser.name || targetUser.email}".` : `Deactivated "${targetUser.name || targetUser.email}".`)
+      );
+    } catch (err) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.response?.data?.error ||
+        (active ? "Failed to activate user." : "Failed to deactivate user.");
+      showToast(msg, "error");
+    }
+  };
+
+  const handleConfirmDeactivate = async () => {
+    if (!deactivateTarget) return;
+    const target = deactivateTarget;
+    setDeactivateTarget(null);
+    await handleToggleActive(target, false);
+  };
 
   return (
     <div className="px-4 lg:px-6 py-5 space-y-5">
@@ -105,6 +118,7 @@ export default function UserManagementPage() {
                 <th className="px-5 py-2.5 font-semibold">Role</th>
                 <th className="px-5 py-2.5 font-semibold">Status</th>
                 <th className="px-5 py-2.5 font-semibold">Created</th>
+                <th className="px-5 py-2.5 font-semibold text-right w-56">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -112,7 +126,7 @@ export default function UserManagementPage() {
                 <SkeletonRows rows={PAGE_SIZE} />
               ) : isError ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-10">
+                  <td colSpan={6} className="px-5 py-10">
                     <div className="flex items-start gap-2.5 text-sm text-red-400">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
                       <span>
@@ -125,12 +139,29 @@ export default function UserManagementPage() {
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-12 text-center text-sm text-silver-600">
+                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-silver-600">
                     No users found.
                   </td>
                 </tr>
               ) : (
-                users.map((u) => <UserRow key={u.id ?? u._id ?? u.email} user={u} />)
+                users.map((u) => (
+                  <UserRow
+                    key={u.id ?? u._id ?? u.email}
+                    user={u}
+                    isSelf={
+                      Boolean(currentUser?.id) &&
+                      (u.id ?? u._id) === currentUser.id
+                    }
+                    pending={
+                      toggleActiveMutation.isPending &&
+                      toggleActiveMutation.variables?.id === (u.id ?? u._id)
+                    }
+                    onEdit={() => setEditTarget(u)}
+                    onActivate={() => handleToggleActive(u, true)}
+                    onDeactivate={() => setDeactivateTarget(u)}
+                    onSetQuota={() => setQuotaTarget(u)}
+                  />
+                ))
               )}
             </tbody>
           </table>
@@ -170,12 +201,44 @@ export default function UserManagementPage() {
         onClose={() => setModalOpen(false)}
         onSuccess={(data) => {
           setModalOpen(false);
-          setToast({
-            open: true,
-            variant: "success",
-            message: data?.message || "User created successfully.",
-          });
+          showToast(data?.message || "User created successfully.");
         }}
+      />
+
+      {/* Edit user modal */}
+      <EditUserModal
+        open={Boolean(editTarget)}
+        user={editTarget}
+        onClose={() => setEditTarget(null)}
+        onSuccess={(data) => {
+          setEditTarget(null);
+          showToast(data?.message || "User updated successfully.");
+        }}
+      />
+
+      {/* Set quota modal */}
+      <SetQuotaModal
+        open={Boolean(quotaTarget)}
+        agent={quotaTarget}
+        onClose={() => setQuotaTarget(null)}
+        onSuccess={(data) => {
+          setQuotaTarget(null);
+          showToast(data?.message || "Quota saved.");
+        }}
+      />
+
+      {/* Deactivate confirmation */}
+      <ConfirmDialog
+        open={Boolean(deactivateTarget)}
+        onClose={() => setDeactivateTarget(null)}
+        onConfirm={handleConfirmDeactivate}
+        title="Deactivate this user?"
+        message={
+          deactivateTarget
+            ? `"${deactivateTarget.name || deactivateTarget.email}" will immediately lose access to the system. They can be reactivated later.`
+            : ""
+        }
+        confirmLabel="Deactivate"
       />
 
       {/* Toast */}
@@ -204,11 +267,13 @@ function PageHeader() {
   );
 }
 
-function UserRow({ user }) {
+function UserRow({ user, isSelf, pending, onEdit, onActivate, onDeactivate, onSetQuota }) {
   const initial = (user.name || user.email || "?").charAt(0).toUpperCase();
   const isActive = user.status
     ? String(user.status).toLowerCase() === "active"
     : user.isActive ?? user.active ?? true;
+  // Quotas only apply to agents — the backend 403s a quota assigned to an admin.
+  const isAgent = String(user.role || "").toUpperCase() === "USER";
 
   return (
     <tr className="border-t border-silver-900/30 hover:bg-brand-900/20 transition-colors">
@@ -236,7 +301,75 @@ function UserRow({ user }) {
       <td className="px-5 py-3 text-silver-500 text-[13px]">
         {formatDate(user.createdAt || user.created_at)}
       </td>
+      <td className="px-5 py-3">
+        <div className="flex items-center justify-end gap-1.5">
+          <ActionButton
+            onClick={onEdit}
+            disabled={pending}
+            aria-label={`Edit ${user.name || user.email}`}
+            title="Edit"
+          >
+            <Pencil className="w-3 h-3" strokeWidth={2.5} />
+            Edit
+          </ActionButton>
+          {isAgent && (
+            <ActionButton
+              onClick={onSetQuota}
+              disabled={pending}
+              aria-label={`Set quota for ${user.name || user.email}`}
+              title="Set quota"
+            >
+              <Target className="w-3 h-3" strokeWidth={2.5} />
+              Quota
+            </ActionButton>
+          )}
+          {isActive ? (
+            <ActionButton
+              variant="danger"
+              onClick={onDeactivate}
+              disabled={pending || isSelf}
+              aria-label={`Deactivate ${user.name || user.email}`}
+              title={isSelf ? "You can't deactivate your own account" : "Deactivate"}
+            >
+              <PowerOff className="w-3 h-3" strokeWidth={2.5} />
+              Deactivate
+            </ActionButton>
+          ) : (
+            <ActionButton
+              variant="positive"
+              onClick={onActivate}
+              disabled={pending}
+              aria-label={`Activate ${user.name || user.email}`}
+              title="Activate"
+            >
+              <Power className="w-3 h-3" strokeWidth={2.5} />
+              Activate
+            </ActionButton>
+          )}
+        </div>
+      </td>
     </tr>
+  );
+}
+
+function ActionButton({ children, variant, ...rest }) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      className={clsx(
+        "inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors",
+        variant === "danger" &&
+          "text-red-400 hover:text-red-300 hover:bg-red-500/10 ring-1 ring-red-500/20",
+        variant === "positive" &&
+          "text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 ring-1 ring-emerald-500/20",
+        !variant &&
+          "text-silver-400 hover:text-silver-200 hover:bg-silver-900/50 ring-1 ring-silver-800",
+        "disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -281,6 +414,9 @@ function SkeletonRows({ rows = 10 }) {
       </td>
       <td className="px-5 py-3">
         <div className="h-3 w-20 rounded bg-silver-900/50 animate-pulse" />
+      </td>
+      <td className="px-5 py-3">
+        <div className="h-3 w-24 rounded bg-silver-900/50 animate-pulse ml-auto" />
       </td>
     </tr>
   ));

@@ -4,13 +4,12 @@ import clsx from "clsx";
 import Modal from "./Modal";
 import useCreateUser from "../hooks/useCreateUser";
 
+// Must match the backend's Role enum exactly (Prisma schema: USER | ADMIN).
+// "Agent" is the label field agents see themselves called throughout the
+// app — the value sent to the API stays "USER".
 const ROLES = [
   { value: "ADMIN", label: "Admin" },
-  { value: "MANAGER", label: "Manager" },
-  { value: "WAREHOUSE", label: "Warehouse" },
-  { value: "SALES", label: "Sales" },
-  { value: "AGENT", label: "Agent" },
-  { value: "USER", label: "User" },
+  { value: "USER", label: "Agent" },
 ];
 
 const INITIAL = { name: "", email: "", password: "", role: "USER" };

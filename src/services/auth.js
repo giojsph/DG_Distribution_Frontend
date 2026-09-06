@@ -61,7 +61,10 @@ export function getCurrentUser() {
   const payload = decodeToken(token);
   if (!payload) return null;
   return {
-    id: payload.id || payload.sub || payload.userId || null,
+    // Our backend's JWT payload is { user_id, role, isActivate } — no id/sub/
+    // userId, and notably no email or name. The other keys are kept as
+    // fallbacks in case that ever changes or another backend is swapped in.
+    id: payload.user_id || payload.id || payload.sub || payload.userId || null,
     email: payload.email || null,
     name: payload.name || null,
     role: getRoleFromPayload(payload),
