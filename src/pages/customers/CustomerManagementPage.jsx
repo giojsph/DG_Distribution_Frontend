@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Plus,
   Store,
@@ -10,6 +10,7 @@ import {
   Pencil,
   Trash2,
   Sparkles,
+  Search,
 } from "lucide-react";
 import clsx from "clsx";
 import CreateCustomerModal from "../../components/modals/CreateCustomerModal";
@@ -29,6 +30,7 @@ const STATUS_OPTIONS = [
 
 export default function CustomerManagementPage() {
   const [status, setStatus] = useState("active");
+  const [search, setSearch] = useState("");
   const [formModal, setFormModal] = useState({ open: false, customer: null });
   const [recsTarget, setRecsTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -40,6 +42,17 @@ export default function CustomerManagementPage() {
   const deleteMutation = useDeleteCustomer();
 
   const customers = customersQuery.data?.data ?? [];
+
+  const filteredCustomers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return customers;
+    return customers.filter(
+      (c) =>
+        c.store_name?.toLowerCase().includes(q) ||
+        c.owner_name?.toLowerCase().includes(q) ||
+        String(c.contact_number ?? "").toLowerCase().includes(q)
+    );
+  }, [customers, search]);
 
   const showToast = (message, variant = "success") =>
     setToast({ open: true, message, variant });
@@ -160,6 +173,23 @@ export default function CustomerManagementPage() {
           <Store className="w-4 h-4 text-gold-400" strokeWidth={1.5} />
           <h3 className="text-sm font-medium text-silver-300">All customers</h3>
 
+          {/* Search */}
+          <div className="relative ml-2">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-silver-600" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search store / owner / contact…"
+              className={clsx(
+                "bg-brand-900/60 border border-silver-900/80 rounded-md text-xs",
+                "text-silver-300 placeholder:text-silver-700 pl-8 pr-3 py-1 w-56",
+                "hover:border-silver-800 focus:outline-none focus:border-gold-500/60",
+                "transition-colors"
+              )}
+            />
+          </div>
+
           {/* Status filter */}
           <div className="flex items-center gap-1.5 ml-2">
             <Filter className="w-3.5 h-3.5 text-silver-600" strokeWidth={1.5} />
@@ -193,7 +223,7 @@ export default function CustomerManagementPage() {
 
           {!customersQuery.isLoading && !customersQuery.isError && (
             <span className="ml-auto text-[11px] text-silver-600">
-              {customers.length} total
+              {filteredCustomers.length} of {customers.length} total
               {customersQuery.isFetching && (
                 <span className="ml-2 text-gold-400/80">Updating…</span>
               )}
@@ -235,8 +265,14 @@ export default function CustomerManagementPage() {
                     No customers found — create your first one.
                   </td>
                 </tr>
+              ) : filteredCustomers.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-silver-600">
+                    No customers match "{search}".
+                  </td>
+                </tr>
               ) : (
-                customers.map((c) => (
+                filteredCustomers.map((c) => (
                   <CustomerRow
                     key={c.id}
                     customer={c}

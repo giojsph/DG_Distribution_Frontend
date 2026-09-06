@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   UserPlus,
   AlertCircle,
@@ -9,6 +9,7 @@ import {
   Power,
   PowerOff,
   Target,
+  Search,
 } from "lucide-react";
 import clsx from "clsx";
 import useAuth from "../../hooks/useAuth";
@@ -25,6 +26,7 @@ const PAGE_SIZE = 10;
 export default function UserManagementPage() {
   const { user: currentUser } = useAuth();
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [quotaTarget, setQuotaTarget] = useState(null);
@@ -45,6 +47,20 @@ export default function UserManagementPage() {
   const total = Number(meta.total ?? meta.totalItems ?? users.length) || 0;
   const hasPrev = currentPage > 1;
   const hasNext = currentPage < totalPages;
+
+  // Search is client-side over the current page only — the users endpoint
+  // doesn't expose a name/email filter today. When it does, lift this into
+  // the query params and drop the local filter (see InventoryManagementPage
+  // for the same pattern).
+  const filteredUsers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter(
+      (u) =>
+        u.name?.toLowerCase().includes(q) ||
+        u.email?.toLowerCase().includes(q)
+    );
+  }, [users, search]);
 
   // Non-admins can't reach this page at all — RoleRoute (src/routes/RoleRoute.jsx)
   // redirects them to /dashboard before this component ever mounts.
@@ -99,9 +115,27 @@ export default function UserManagementPage() {
 
       {/* Table card */}
       <div className="rounded-xl border border-silver-900/60 bg-brand-800/40 overflow-hidden">
-        <div className="flex items-center gap-2 px-5 py-3.5 border-b border-silver-900/40">
+        <div className="flex items-center gap-3 px-5 py-3.5 border-b border-silver-900/40 flex-wrap">
           <UsersIcon className="w-4 h-4 text-gold-400" strokeWidth={1.5} />
           <h3 className="text-sm font-medium text-silver-300">All users</h3>
+
+          {/* Search (client-side, current page) */}
+          <div className="relative ml-2">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-silver-600" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search this page…"
+              className={clsx(
+                "bg-brand-900/60 border border-silver-900/80 rounded-md text-xs",
+                "text-silver-300 placeholder:text-silver-700 pl-8 pr-3 py-1 w-44",
+                "hover:border-silver-800 focus:outline-none focus:border-gold-500/60",
+                "transition-colors"
+              )}
+            />
+          </div>
+
           {!isLoading && !isError && (
             <span className="ml-auto text-[11px] text-silver-600">
               {total > 0 ? `${total} total` : ""}
@@ -137,14 +171,16 @@ export default function UserManagementPage() {
                     </div>
                   </td>
                 </tr>
-              ) : users.length === 0 ? (
+              ) : filteredUsers.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-5 py-12 text-center text-sm text-silver-600">
-                    No users found.
+                    {search
+                      ? `No users on this page match "${search}".`
+                      : "No users found."}
                   </td>
                 </tr>
               ) : (
-                users.map((u) => (
+                filteredUsers.map((u) => (
                   <UserRow
                     key={u.id ?? u._id ?? u.email}
                     user={u}

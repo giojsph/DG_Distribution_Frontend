@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Plus,
   PackageSearch,
@@ -11,6 +11,7 @@ import {
   Trash2,
   ArchiveRestore,
   Trash,
+  Search,
 } from "lucide-react";
 import clsx from "clsx";
 import CreateProductModal, {
@@ -31,6 +32,7 @@ export default function ProductManagementPage() {
   const [page, setPage] = useState(1);
   const [category, setCategory] = useState(""); // "" = all categories
   const [showDeleted, setShowDeleted] = useState(false);
+  const [search, setSearch] = useState("");
   const [formModal, setFormModal] = useState({ open: false, product: null });
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState({ open: false, message: "", variant: "success" });
@@ -61,6 +63,19 @@ export default function ProductManagementPage() {
   const total = Number(meta.total) || 0;
   const hasPrev = meta.hasPrevPage ?? currentPage > 1;
   const hasNext = meta.hasNextPage ?? currentPage < totalPages;
+
+  // Search is client-side over the current page only — the products
+  // endpoint doesn't expose a name filter today (see InventoryManagementPage
+  // for the same pattern).
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter(
+      (p) =>
+        p.product_name?.toLowerCase().includes(q) ||
+        p.model_name?.toLowerCase().includes(q)
+    );
+  }, [products, search]);
 
   // Models for the create modal — formatted as "MODEL — BRAND" so the
   // dropdown disambiguates same-named models across brands.
@@ -192,8 +207,25 @@ export default function ProductManagementPage() {
             {showDeleted ? "Viewing deleted" : "Show deleted"}
           </button>
 
+          {/* Search (client-side, current page) */}
+          <div className="relative ml-2">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-silver-600" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search this page…"
+              className={clsx(
+                "bg-brand-900/60 border border-silver-900/80 rounded-md text-xs",
+                "text-silver-300 placeholder:text-silver-700 pl-8 pr-3 py-1 w-44",
+                "hover:border-silver-800 focus:outline-none focus:border-gold-500/60",
+                "transition-colors"
+              )}
+            />
+          </div>
+
           {/* Category filter */}
-          <div className="flex items-center gap-1.5 ml-2">
+          <div className="flex items-center gap-1.5">
             <Filter className="w-3.5 h-3.5 text-silver-600" strokeWidth={1.5} />
             <select
               value={category}
@@ -273,8 +305,14 @@ export default function ProductManagementPage() {
                       : "No products yet — create your first one."}
                   </td>
                 </tr>
+              ) : filteredProducts.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-12 text-center text-sm text-silver-600">
+                    {`No products on this page match “${search}”.`}
+                  </td>
+                </tr>
               ) : (
-                products.map((p) => (
+                filteredProducts.map((p) => (
                   <ProductRow
                     key={p.id}
                     product={p}

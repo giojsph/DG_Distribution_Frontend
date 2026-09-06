@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Plus, Boxes, Pencil, Trash2, AlertCircle } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Plus, Boxes, Pencil, Trash2, AlertCircle, Search } from "lucide-react";
 import clsx from "clsx";
 import CreateModelModal from "../../components/modals/CreateModelModal";
 import ConfirmDialog from "../../components/ConfirmDialog";
@@ -19,6 +19,7 @@ export default function ModelManagementPage() {
 
   const [formModal, setFormModal] = useState({ open: false, model: null });
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [search, setSearch] = useState("");
   const [toast, setToast] = useState({ open: false, message: "", variant: "success" });
 
   // Tolerant payload reads — backend uses `data` for models and `result`
@@ -29,6 +30,16 @@ export default function ModelManagementPage() {
     id: b.id,
     name: b.brand_name ?? b.name ?? "",
   }));
+
+  const filteredModels = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return models;
+    return models.filter(
+      (m) =>
+        m.model_name?.toLowerCase().includes(q) ||
+        m.brand_name?.toLowerCase().includes(q)
+    );
+  }, [models, search]);
 
   const openCreate = () => setFormModal({ open: true, model: null });
   const openEdit = (model) => setFormModal({ open: true, model });
@@ -143,12 +154,30 @@ export default function ModelManagementPage() {
 
       {/* Table card */}
       <div className="rounded-xl border border-silver-900/60 bg-brand-800/40 overflow-hidden">
-        <div className="flex items-center gap-2 px-5 py-3.5 border-b border-silver-900/40">
+        <div className="flex items-center gap-3 px-5 py-3.5 border-b border-silver-900/40 flex-wrap">
           <Boxes className="w-4 h-4 text-gold-400" strokeWidth={1.5} />
           <h3 className="text-sm font-medium text-silver-300">All models</h3>
+
+          {/* Search */}
+          <div className="relative ml-2">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-silver-600" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search model / brand…"
+              className={clsx(
+                "bg-brand-900/60 border border-silver-900/80 rounded-md text-xs",
+                "text-silver-300 placeholder:text-silver-700 pl-8 pr-3 py-1 w-48",
+                "hover:border-silver-800 focus:outline-none focus:border-gold-500/60",
+                "transition-colors"
+              )}
+            />
+          </div>
+
           {!modelsQuery.isLoading && !modelsQuery.isError && (
             <span className="ml-auto text-[11px] text-silver-600">
-              {models.length} total
+              {filteredModels.length} of {models.length} total
               {modelsQuery.isFetching && (
                 <span className="ml-2 text-gold-400/80">Updating…</span>
               )}
@@ -188,8 +217,14 @@ export default function ModelManagementPage() {
                     No models yet — create your first one.
                   </td>
                 </tr>
+              ) : filteredModels.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-5 py-12 text-center text-sm text-silver-600">
+                    No models match "{search}".
+                  </td>
+                </tr>
               ) : (
-                models.map((model) => (
+                filteredModels.map((model) => (
                   <tr
                     key={model.id}
                     className="border-t border-silver-900/30 hover:bg-brand-900/20 transition-colors"

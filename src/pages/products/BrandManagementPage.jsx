@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Plus, Tag, Pencil, Trash2, AlertCircle } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Plus, Tag, Pencil, Trash2, AlertCircle, Search } from "lucide-react";
 import clsx from "clsx";
 import CreateBrandModal from "../../components/modals/CreateBrandModal";
 import ConfirmDialog from "../../components/ConfirmDialog";
@@ -17,6 +17,7 @@ export default function BrandManagementPage() {
 
   const [formModal, setFormModal] = useState({ open: false, brand: null });
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [search, setSearch] = useState("");
   const [toast, setToast] = useState({ open: false, message: "", variant: "success" });
 
   // Tolerant response parsing: backend returns `{ result: [...] }`, but
@@ -26,6 +27,12 @@ export default function BrandManagementPage() {
     ? data
     : data?.result ?? data?.data ?? data?.brands ?? [];
   const brands = rawList.map(normalizeBrand);
+
+  const filteredBrands = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return brands;
+    return brands.filter((b) => b.name.toLowerCase().includes(q));
+  }, [brands, search]);
 
   const openCreate = () => setFormModal({ open: true, brand: null });
   const openEdit = (brand) => setFormModal({ open: true, brand });
@@ -139,12 +146,30 @@ export default function BrandManagementPage() {
 
       {/* Table card */}
       <div className="rounded-xl border border-silver-900/60 bg-brand-800/40 overflow-hidden">
-        <div className="flex items-center gap-2 px-5 py-3.5 border-b border-silver-900/40">
+        <div className="flex items-center gap-3 px-5 py-3.5 border-b border-silver-900/40 flex-wrap">
           <Tag className="w-4 h-4 text-gold-400" strokeWidth={1.5} />
           <h3 className="text-sm font-medium text-silver-300">All brands</h3>
+
+          {/* Search */}
+          <div className="relative ml-2">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-silver-600" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search brands…"
+              className={clsx(
+                "bg-brand-900/60 border border-silver-900/80 rounded-md text-xs",
+                "text-silver-300 placeholder:text-silver-700 pl-8 pr-3 py-1 w-44",
+                "hover:border-silver-800 focus:outline-none focus:border-gold-500/60",
+                "transition-colors"
+              )}
+            />
+          </div>
+
           {!isLoading && !isError && (
             <span className="ml-auto text-[11px] text-silver-600">
-              {brands.length} total
+              {filteredBrands.length} of {brands.length} total
               {isFetching && <span className="ml-2 text-gold-400/80">Updating…</span>}
             </span>
           )}
@@ -181,8 +206,14 @@ export default function BrandManagementPage() {
                     No brands yet — create your first one.
                   </td>
                 </tr>
+              ) : filteredBrands.length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="px-5 py-12 text-center text-sm text-silver-600">
+                    No brands match "{search}".
+                  </td>
+                </tr>
               ) : (
-                brands.map((brand) => (
+                filteredBrands.map((brand) => (
                   <tr
                     key={brand.id}
                     className="border-t border-silver-900/30 hover:bg-brand-900/20 transition-colors"

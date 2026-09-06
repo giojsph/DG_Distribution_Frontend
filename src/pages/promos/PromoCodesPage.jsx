@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Plus,
   BadgePercent,
@@ -7,6 +7,7 @@ import {
   DollarSign,
   Power,
   PowerOff,
+  Search,
 } from "lucide-react";
 import clsx from "clsx";
 import CreatePromoModal from "../../components/modals/CreatePromoModal";
@@ -19,6 +20,7 @@ import useTogglePromo from "../../hooks/useTogglePromo";
 export default function PromoCodesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [disableTarget, setDisableTarget] = useState(null);
+  const [search, setSearch] = useState("");
   const [toast, setToast] = useState({ open: false, message: "", variant: "success" });
 
   const promosQuery = usePromos();
@@ -26,6 +28,12 @@ export default function PromoCodesPage() {
   const toggleMutation = useTogglePromo();
 
   const promos = promosQuery.data?.data ?? [];
+
+  const filteredPromos = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return promos;
+    return promos.filter((p) => p.code?.toLowerCase().includes(q));
+  }, [promos, search]);
 
   const showToast = (message, variant = "success") =>
     setToast({ open: true, message, variant });
@@ -118,12 +126,30 @@ export default function PromoCodesPage() {
 
       {/* Table */}
       <div className="rounded-xl border border-silver-900/60 bg-brand-800/40 overflow-hidden">
-        <div className="flex items-center gap-2 px-5 py-3.5 border-b border-silver-900/40">
+        <div className="flex items-center gap-3 px-5 py-3.5 border-b border-silver-900/40 flex-wrap">
           <BadgePercent className="w-4 h-4 text-gold-400" strokeWidth={1.5} />
           <h3 className="text-sm font-medium text-silver-300">All promos</h3>
+
+          {/* Search */}
+          <div className="relative ml-2">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-silver-600" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search code…"
+              className={clsx(
+                "bg-brand-900/60 border border-silver-900/80 rounded-md text-xs",
+                "text-silver-300 placeholder:text-silver-700 pl-8 pr-3 py-1 w-40",
+                "hover:border-silver-800 focus:outline-none focus:border-gold-500/60",
+                "transition-colors"
+              )}
+            />
+          </div>
+
           {!promosQuery.isLoading && !promosQuery.isError && (
             <span className="ml-auto text-[11px] text-silver-600">
-              {promos.length} total
+              {filteredPromos.length} of {promos.length} total
               {promosQuery.isFetching && (
                 <span className="ml-2 text-gold-400/80">Updating…</span>
               )}
@@ -165,8 +191,14 @@ export default function PromoCodesPage() {
                     No promos yet — create your first one.
                   </td>
                 </tr>
+              ) : filteredPromos.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-silver-600">
+                    No promos match "{search}".
+                  </td>
+                </tr>
               ) : (
-                promos.map((p) => (
+                filteredPromos.map((p) => (
                   <PromoRow
                     key={p.id}
                     promo={p}
