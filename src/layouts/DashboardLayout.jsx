@@ -14,7 +14,7 @@ import {
   MapPinned,
   Target,
   FileBarChart,
-  Settings,
+  ShoppingCart,
   LogOut,
   Menu,
   X,
@@ -38,6 +38,7 @@ const ADMIN_NAV_ITEMS = [
     children: [
       { path: "/products/brands", label: "Brand Management" },
       { path: "/products/models", label: "Model Management" },
+      { path: "/products/categories", label: "Category Management" },
       { path: "/products", label: "Product Management", end: true },
     ],
   },
@@ -45,6 +46,7 @@ const ADMIN_NAV_ITEMS = [
   { path: "/customers", label: "Customers", icon: Store },
   { path: "/promos", label: "Promo Codes", icon: BadgePercent },
   { path: "/store-visitations", label: "Store Visitations", icon: RouteIcon },
+  { path: "/orders", label: "Orders", icon: ShoppingCart },
   { path: "/daily-reports", label: "Daily Reports", icon: ClipboardCheck },
   { path: "/agent-activity", label: "Agent Activity", icon: MapPinned },
   { path: "/reports", label: "Reports", icon: FileBarChart },
@@ -59,10 +61,6 @@ const AGENT_NAV_ITEMS = [
   { path: "/my-performance", label: "My Performance", icon: Target },
 ];
 
-const BOTTOM_ITEMS = [
-  { path: "/settings", label: "Settings", icon: Settings },
-];
-
 export default function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
@@ -72,10 +70,7 @@ export default function DashboardLayout() {
 
   // Flatten parent + children so the breadcrumb can pick the deepest match
   // (child route label wins over its parent group).
-  const flatNav = [
-    ...NAV_ITEMS.flatMap((i) => (i.children ? [i, ...i.children] : [i])),
-    ...BOTTOM_ITEMS,
-  ];
+  const flatNav = NAV_ITEMS.flatMap((i) => (i.children ? [i, ...i.children] : [i]));
   const currentPage = [...flatNav]
     .sort((a, b) => b.path.length - a.path.length)
     .find((i) => location.pathname === i.path || location.pathname.startsWith(i.path + "/"));
@@ -150,13 +145,6 @@ export default function DashboardLayout() {
 
         {/* Bottom section */}
         <div className="border-t border-silver-900/60 px-3 py-3 space-y-0.5">
-          {BOTTOM_ITEMS.map((item) => (
-            <SidebarLink
-              key={item.path}
-              item={item}
-              onNavigate={() => setSidebarOpen(false)}
-            />
-          ))}
           <button
             onClick={doLogout}
             className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-silver-500 hover:text-red-400 hover:bg-red-400/5 transition-colors duration-100"

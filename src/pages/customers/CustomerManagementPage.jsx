@@ -50,7 +50,9 @@ export default function CustomerManagementPage() {
       (c) =>
         c.store_name?.toLowerCase().includes(q) ||
         c.owner_name?.toLowerCase().includes(q) ||
-        String(c.contact_number ?? "").toLowerCase().includes(q)
+        String(c.contact_number ?? "").toLowerCase().includes(q) ||
+        c.territory?.toLowerCase().includes(q) ||
+        c.address?.toLowerCase().includes(q)
     );
   }, [customers, search]);
 
@@ -73,7 +75,8 @@ export default function CustomerManagementPage() {
         c.owner_name?.toLowerCase() === ownerName.toLowerCase()
     );
 
-  const handleSubmit = async ({ storeName, ownerName, contactNumber, address }) => {
+  const handleSubmit = async (form) => {
+    const { storeName, ownerName } = form;
     if (formModal.customer) {
       if (isDuplicate(storeName, ownerName, formModal.customer.id)) {
         throw new Error(
@@ -83,10 +86,7 @@ export default function CustomerManagementPage() {
       try {
         const res = await updateMutation.mutateAsync({
           id: formModal.customer.id,
-          storeName,
-          ownerName,
-          contactNumber,
-          address,
+          ...form,
         });
         closeForm();
         showToast(res?.message || "Customer updated.");
@@ -107,12 +107,7 @@ export default function CustomerManagementPage() {
       );
     }
     try {
-      const res = await createMutation.mutateAsync({
-        storeName,
-        ownerName,
-        contactNumber,
-        address,
-      });
+      const res = await createMutation.mutateAsync(form);
       closeForm();
       showToast(res?.message || "Customer created successfully.");
     } catch (err) {
@@ -180,7 +175,7 @@ export default function CustomerManagementPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search store / owner / contact…"
+              placeholder="Search store / owner / contact / territory…"
               className={clsx(
                 "bg-brand-900/60 border border-silver-900/80 rounded-md text-xs",
                 "text-silver-300 placeholder:text-silver-700 pl-8 pr-3 py-1 w-56",
@@ -239,6 +234,7 @@ export default function CustomerManagementPage() {
                 <th className="px-5 py-2.5 font-semibold">Owner</th>
                 <th className="px-5 py-2.5 font-semibold">Contact</th>
                 <th className="px-5 py-2.5 font-semibold">Address</th>
+                <th className="px-5 py-2.5 font-semibold">Territory</th>
                 <th className="px-5 py-2.5 font-semibold">Created</th>
                 <th className="px-5 py-2.5 font-semibold text-right w-40">Actions</th>
               </tr>
@@ -248,7 +244,7 @@ export default function CustomerManagementPage() {
                 <SkeletonRows rows={6} />
               ) : customersQuery.isError ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10">
+                  <td colSpan={7} className="px-5 py-10">
                     <div className="flex items-start gap-2.5 text-sm text-red-400">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
                       <span>
@@ -261,13 +257,13 @@ export default function CustomerManagementPage() {
                 </tr>
               ) : customers.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-silver-600">
+                  <td colSpan={7} className="px-5 py-12 text-center text-sm text-silver-600">
                     No customers found — create your first one.
                   </td>
                 </tr>
               ) : filteredCustomers.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-silver-600">
+                  <td colSpan={7} className="px-5 py-12 text-center text-sm text-silver-600">
                     No customers match "{search}".
                   </td>
                 </tr>
@@ -370,6 +366,15 @@ function CustomerRow({ customer, onEdit, onDelete, onViewRecommendations }) {
         )}
       </td>
       <td className="px-5 py-3 text-silver-500 text-[13px]">
+        {customer.territory ? (
+          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-gold-400/10 text-gold-400 text-[10px] font-semibold uppercase tracking-wider">
+            {customer.territory}
+          </span>
+        ) : (
+          <span className="text-silver-700">—</span>
+        )}
+      </td>
+      <td className="px-5 py-3 text-silver-500 text-[13px]">
         {formatDate(customer.createdAt)}
       </td>
       <td className="px-5 py-3">
@@ -433,6 +438,7 @@ function SkeletonRows({ rows = 6 }) {
       <td className="px-5 py-3"><div className="h-3 w-24 rounded bg-silver-900/50 animate-pulse" /></td>
       <td className="px-5 py-3"><div className="h-3 w-28 rounded bg-silver-900/50 animate-pulse" /></td>
       <td className="px-5 py-3"><div className="h-3 w-40 rounded bg-silver-900/50 animate-pulse" /></td>
+      <td className="px-5 py-3"><div className="h-3 w-16 rounded bg-silver-900/50 animate-pulse" /></td>
       <td className="px-5 py-3"><div className="h-3 w-20 rounded bg-silver-900/50 animate-pulse" /></td>
       <td className="px-5 py-3"><div className="h-3 w-16 rounded bg-silver-900/50 animate-pulse ml-auto" /></td>
     </tr>

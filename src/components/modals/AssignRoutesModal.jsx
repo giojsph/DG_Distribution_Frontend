@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { User, Store, Calendar, Plus, Trash2, AlertCircle } from "lucide-react";
+import { User, Store, Calendar, Plus, Trash2, AlertCircle, Map as MapIcon } from "lucide-react";
 import clsx from "clsx";
 import Modal from "../Modal";
 import SearchableSelect from "../SearchableSelect";
@@ -13,8 +13,16 @@ import { todayDateString, toMidnightUtcISOString } from "../../utils/date";
  * Both arrive as `[{ id, label, sublabel? }]` so the modal stays dumb
  * about formatting.
  *
- * onSubmit({ userId, visits: [{ customer_id, visit_date }] }) returns a
- * Promise; the modal drives loading + inline error from it.
+ * Two ways to build a route:
+ *   - "By store": hand-pick customers and dates (repeatable rows).
+ *   - "By territory": pick an area and one date — the backend queues a
+ *     visit to every active store in that territory. `territories` is
+ *     `[{ territory, store_count }]` from GET /api/customer/territories.
+ *
+ * onSubmit is called with one of:
+ *   { userId, visits: [{ customer_id, visit_date }] }
+ *   { userId, territory, visitDate }
+ * and returns a Promise; the modal drives loading + inline error from it.
  */
 export default function AssignRoutesModal({
   open,
@@ -22,8 +30,12 @@ export default function AssignRoutesModal({
   onSubmit,
   agents = [],
   customers = [],
+  territories = [],
 }) {
   const [userId, setUserId] = useState("");
+  const [mode, setMode] = useState("stores"); // "stores" | "territory"
+  const [territory, setTerritory] = useState("");
+  const [territoryDate, setTerritoryDate] = useState("");
   // Each row: { id (local), customerId, dateString } where dateString is
   // YYYY-MM-DD from a <input type="date">.
   const [visits, setVisits] = useState([]);
@@ -35,6 +47,9 @@ export default function AssignRoutesModal({
   useEffect(() => {
     if (!open) return;
     setUserId("");
+    setMode("stores");
+    setTerritory("");
+    setTerritoryDate("");
     setVisits([blankVisit()]);
     setError("");
     setSubmitting(false);
@@ -48,6 +63,15 @@ export default function AssignRoutesModal({
     () => customers.map((c) => ({ value: c.id, label: c.label })),
     [customers]
   );
+  const territoryOptions = useMemo(
+    () =>
+      territories.map((t) => ({
+        value: t.territory,
+        label: `${t.territory} — ${t.store_count} store${t.store_count === 1 ? "" : "s"}`,
+      })),
+    [territories]
+  );
+  const selectedTerritory = territories.find((t) => t.territory === territory);
 
   const updateVisit = (id, patch) =>
     setVisits((prev) => prev.map((v) => (v.id === id ? { ...v, ...patch } : v)));
@@ -79,9 +103,10 @@ export default function AssignRoutesModal({
 
   const canSubmit =
     userId.length > 0 &&
-    completeVisits.length > 0 &&
-    duplicateRows.size === 0 &&
-    !submitting;
+    !submitting &&
+    (mode === "territory"
+      ? territory.length > 0 && territoryDate.length > 0
+      : completeVisits.length > 0 && duplicateRows.size === 0);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -89,13 +114,21 @@ export default function AssignRoutesModal({
     setSubmitting(true);
     setError("");
     try {
-      await onSubmit?.({
-        userId,
-        visits: completeVisits.map((v) => ({
-          customer_id: v.customerId,
-          visit_date: toMidnightUtcISOString(v.dateString),
-        })),
-      });
+      if (mode === "territory") {
+        await onSubmit?.({
+          userId,
+          territory,
+          visitDate: toMidnightUtcISOString(territoryDate),
+        });
+      } else {
+        await onSubmit?.({
+          userId,
+          visits: completeVisits.map((v) => ({
+            customer_id: v.customerId,
+            visit_date: toMidnightUtcISOString(v.dateString),
+          })),
+        });
+      }
     } catch (err) {
       const msg =
         err?.response?.data?.message ||
@@ -112,7 +145,7 @@ export default function AssignRoutesModal({
       open={open}
       onClose={submitting ? undefined : onClose}
       title="Assign routes"
-      description="Pick an agent and queue one or more customer visits."
+      description="Pick an agent and queue visits — by store, or a whole territory at once."
     >
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
         {error && (
@@ -145,7 +178,111 @@ export default function AssignRoutesModal({
           )}
         </div>
 
+        {/* Mode — individual stores vs. a whole territory */}
+        <div>
+          <label className="block text-sm font-medium text-silver-300 mb-1.5">
+            Assign by
+          </label>
+          <div
+            role="radiogroup"
+            className="grid grid-cols-2 gap-1 p-1 rounded-lg border border-silver-900/80 bg-brand-900/60"
+          >
+            {[
+              { value: "stores", label: "Store", icon: Store },
+              { value: "territory", label: "Territory / area", icon: MapIcon },
+            ].map((opt) => {
+              const selected = mode === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setMode(opt.value)}
+                  disabled={submitting}
+                  className={clsx(
+                    "inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium transition-all duration-150",
+                    selected
+                      ? "bg-gold-400 text-on-gold shadow-sm"
+                      : "text-silver-400 hover:text-silver-200 hover:bg-silver-900/40",
+                    "disabled:opacity-60 disabled:cursor-not-allowed"
+                  )}
+                >
+                  <opt.icon className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Territory — one area, one date */}
+        {mode === "territory" && (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-sm font-medium text-silver-300 mb-1.5">
+                Territory
+              </label>
+              <SearchableSelect
+                value={territory}
+                onChange={setTerritory}
+                options={territoryOptions}
+                placeholder={
+                  territories.length === 0 ? "No territories yet" : "Select a territory"
+                }
+                disabled={submitting || territories.length === 0}
+                leadingIcon={MapIcon}
+                emptyText="No territories match"
+              />
+              {territories.length === 0 && (
+                <p className="text-[11px] text-silver-700 mt-1">
+                  Set a territory on your customers first (Customers → Edit).
+                </p>
+              )}
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-silver-300 mb-1.5">
+                Visit date
+              </label>
+              <div className="relative">
+                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                  <Calendar className="h-3.5 w-3.5 text-silver-600" strokeWidth={1.5} />
+                </div>
+                <input
+                  type="date"
+                  value={territoryDate}
+                  onChange={(e) => setTerritoryDate(e.target.value)}
+                  onClick={(e) => {
+                    try {
+                      e.currentTarget.showPicker?.();
+                    } catch {
+                      /* older browser — fall back to native behavior */
+                    }
+                  }}
+                  min={todayDateString()}
+                  disabled={submitting}
+                  className={clsx(
+                    "block w-full rounded-lg border bg-brand-900/60 pl-9 pr-3 py-2",
+                    "text-sm text-silver-200 cursor-pointer",
+                    "border-silver-900/80 hover:border-silver-800",
+                    "focus:outline-none focus:border-gold-500/60 focus:ring-1 focus:ring-gold-500/30",
+                    "transition-colors duration-150 [color-scheme:dark]",
+                    "disabled:opacity-60 disabled:cursor-not-allowed"
+                  )}
+                />
+              </div>
+            </div>
+            {selectedTerritory && territoryDate && (
+              <p className="text-[11px] text-silver-500">
+                Queues {selectedTerritory.store_count} visit
+                {selectedTerritory.store_count === 1 ? "" : "s"} for this agent.
+              </p>
+            )}
+          </div>
+        )}
+
         {/* Visits — repeatable rows */}
+        {mode === "stores" && (
         <div>
           <div className="flex items-center justify-between mb-1.5">
             <label className="block text-sm font-medium text-silver-300">
@@ -276,6 +413,7 @@ export default function AssignRoutesModal({
             })}
           </div>
         </div>
+        )}
 
         {/* Actions */}
         <div className="flex items-center justify-end gap-2 pt-2 -mx-5 -mb-5 px-5 py-4 mt-5 border-t border-silver-900/60 bg-brand-900/30 rounded-b-xl">
@@ -305,6 +443,10 @@ export default function AssignRoutesModal({
                 </svg>
                 Assigning...
               </span>
+            ) : mode === "territory" ? (
+              selectedTerritory
+                ? `Assign ${selectedTerritory.store_count} store${selectedTerritory.store_count === 1 ? "" : "s"}`
+                : "Assign territory"
             ) : completeVisits.length > 1 ? (
               `Assign ${completeVisits.length} visits`
             ) : (

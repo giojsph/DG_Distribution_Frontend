@@ -8,6 +8,7 @@ import DashboardPage from "./pages/DashboardPage";
 import UserManagementPage from "./pages/users/UserManagementPage";
 import BrandManagementPage from "./pages/products/BrandManagementPage";
 import ModelManagementPage from "./pages/products/ModelManagementPage";
+import CategoryManagementPage from "./pages/products/CategoryManagementPage";
 import ProductManagementPage from "./pages/products/ProductManagementPage";
 import InventoryManagementPage from "./pages/inventory/InventoryManagementPage";
 import CustomerManagementPage from "./pages/customers/CustomerManagementPage";
@@ -19,6 +20,7 @@ import DailyReportsAdminPage from "./pages/admin/DailyReportsAdminPage";
 import AgentActivityPage from "./pages/admin/AgentActivityPage";
 import ReportsPage from "./pages/admin/ReportsPage";
 import ReportPrintPage from "./pages/admin/ReportPrintPage";
+import OrdersPage from "./pages/admin/OrdersPage";
 
 export default function App() {
   return (
@@ -82,6 +84,14 @@ export default function App() {
               </RoleRoute>
             }
           />
+          <Route
+            path="/products/categories"
+            element={
+              <RoleRoute allowedRoles={["ADMIN"]}>
+                <CategoryManagementPage />
+              </RoleRoute>
+            }
+          />
 
           {/* Inventory */}
           <Route
@@ -119,6 +129,16 @@ export default function App() {
             element={
               <RoleRoute allowedRoles={["ADMIN"]}>
                 <StoreVisitationsPage />
+              </RoleRoute>
+            }
+          />
+
+          {/* Customer orders agents submit at store visits (read-only) */}
+          <Route
+            path="/orders"
+            element={
+              <RoleRoute allowedRoles={["ADMIN"]}>
+                <OrdersPage />
               </RoleRoute>
             }
           />

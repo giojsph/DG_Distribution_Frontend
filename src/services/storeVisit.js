@@ -2,29 +2,37 @@ import api from "../lib/api";
 
 /**
  * Fetch all assigned routes / store visits. Backend returns a flat list
- * under `data` with denormalized customer fields (store_name, owner_name)
- * — no need for a join on the client.
+ * under `data` with denormalized customer fields (store_name, owner_name,
+ * territory) plus `inventory_counted` / `order_id` progress flags — no
+ * need for a join on the client.
+ *
+ * Optional filters, all applied server-side: `from` / `to` are inclusive
+ * YYYY-MM-DD visit-date bounds (either may be omitted), `territory`
+ * narrows to one area.
  */
-export async function getStoreVisits() {
-  const { data } = await api.get("/api/store-visit/");
+export async function getStoreVisits({ from, to, territory } = {}) {
+  const params = {};
+  if (from) params.from = from;
+  if (to) params.to = to;
+  if (territory) params.territory = territory;
+  const { data } = await api.get("/api/store-visit/", { params });
   return data;
 }
 
 /**
- * Assign one or more visits to an agent. Body shape per the spec:
- *   {
- *     user_id: "<agent-id>",
- *     visits: [{ customer_id, visit_date }, ...]
- *   }
+ * Assign visits to an agent. Two body shapes, never both:
+ *   by store:     { user_id, visits: [{ customer_id, visit_date }, ...] }
+ *   by territory: { user_id, territory, visit_date }  — every active store
+ *                 in that territory gets one visit on that date.
  *
- * `visit_date` is sent as ISO-8601. The backend stores it as a date
- * (no time component implied), so we send midnight UTC.
+ * Dates are sent as ISO-8601; the backend stores them as a date (no time
+ * component implied), so we send midnight UTC.
  */
-export async function createStoreVisits({ userId, visits }) {
-  const { data } = await api.post("/api/store-visit", {
-    user_id: userId,
-    visits,
-  });
+export async function createStoreVisits({ userId, visits, territory, visitDate }) {
+  const body = territory
+    ? { user_id: userId, territory, visit_date: visitDate }
+    : { user_id: userId, visits };
+  const { data } = await api.post("/api/store-visit", body);
   return data;
 }
 

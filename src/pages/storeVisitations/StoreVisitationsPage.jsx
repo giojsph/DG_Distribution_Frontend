@@ -8,17 +8,21 @@ import {
   Search,
   Repeat,
   Trash2,
+  Calendar,
 } from "lucide-react";
 import clsx from "clsx";
 import AssignRoutesModal from "../../components/modals/AssignRoutesModal";
 import ReassignRouteModal from "../../components/modals/ReassignRouteModal";
 import ConfirmDialog from "../../components/ConfirmDialog";
+import DateInput from "../../components/DateInput";
 import Toast from "../../components/Toast";
 import useStoreVisits from "../../hooks/useStoreVisits";
 import useCreateStoreVisits from "../../hooks/useCreateStoreVisits";
 import useDeleteStoreVisit from "../../hooks/useDeleteStoreVisit";
 import useUsers from "../../hooks/useUsers";
 import useCustomers from "../../hooks/useCustomers";
+import useTerritories from "../../hooks/useTerritories";
+import { getDateRangePreset } from "../../utils/date";
 
 // Values must match the backend's GetAssignedResponseDTO.status exactly
 // ("NOT VISITED" | "ONGOING" | "VISITED") — labels are just for display.
@@ -29,15 +33,35 @@ const STATUS_OPTIONS = [
   { value: "VISITED", label: "Completed" },
 ];
 
+const DATE_PRESETS = [
+  { key: "today", label: "Today" },
+  { key: "week", label: "This week" },
+  { key: "month", label: "This month" },
+];
+
 export default function StoreVisitationsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [search, setSearch] = useState("");
+  // Visit-date range (inclusive, YYYY-MM-DD) and territory — both are sent
+  // to the server, unlike the status/search filters which stay client-side.
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [territoryFilter, setTerritoryFilter] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [reassignTarget, setReassignTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState({ open: false, message: "", variant: "success" });
 
-  const visitsQuery = useStoreVisits();
+  // An inverted range would 400 on the server — hold off on filtering
+  // until the dates are in order and say so inline.
+  const rangeInvalid = Boolean(dateFrom && dateTo && dateFrom > dateTo);
+  const visitsQuery = useStoreVisits({
+    from: rangeInvalid ? "" : dateFrom,
+    to: rangeInvalid ? "" : dateTo,
+    territory: territoryFilter,
+  });
+  const territoriesQuery = useTerritories();
+  const territories = territoriesQuery.data?.data ?? [];
   // Pull a wide page so the agent dropdown shows everyone — the users
   // endpoint is paginated and the modal needs the full list. 200 is
   // arbitrary but safely covers any reasonable team size; if you ever
@@ -118,15 +142,15 @@ export default function StoreVisitationsPage() {
   const showToast = (message, variant = "success") =>
     setToast({ open: true, message, variant });
 
-  const handleAssign = async ({ userId, visits: rows }) => {
+  const handleAssign = async (payload) => {
     try {
-      const res = await createMutation.mutateAsync({ userId, visits: rows });
+      const res = await createMutation.mutateAsync(payload);
       setModalOpen(false);
+      const count = Array.isArray(res?.data) ? res.data.length : payload.visits?.length ?? 1;
       showToast(
-        res?.message ||
-          (rows.length > 1
-            ? `Assigned ${rows.length} visits.`
-            : "Visit assigned.")
+        payload.territory
+          ? `Assigned ${count} store${count === 1 ? "" : "s"} in ${payload.territory}.`
+          : res?.message || (count > 1 ? `Assigned ${count} visits.` : "Visit assigned.")
       );
     } catch (err) {
       const msg =
@@ -228,6 +252,28 @@ export default function StoreVisitationsPage() {
             )}
           </div>
 
+          {/* Territory filter */}
+          {territories.length > 0 && (
+            <select
+              value={territoryFilter}
+              onChange={(e) => setTerritoryFilter(e.target.value)}
+              aria-label="Filter by territory"
+              className={clsx(
+                "bg-brand-900/60 border border-silver-900/80 rounded-md text-xs",
+                "text-silver-300 px-2 py-1 pr-7",
+                "hover:border-silver-800 focus:outline-none focus:border-gold-500/60",
+                "transition-colors"
+              )}
+            >
+              <option value="">All territories</option>
+              {territories.map((t) => (
+                <option key={t.territory} value={t.territory}>
+                  {t.territory}
+                </option>
+              ))}
+            </select>
+          )}
+
           {!visitsQuery.isLoading && !visitsQuery.isError && (
             <span className="ml-auto text-[11px] text-silver-600">
               {filtered.length} of {visits.length}
@@ -238,12 +284,57 @@ export default function StoreVisitationsPage() {
           )}
         </div>
 
+        {/* Visit-date range */}
+        <div className="flex items-center gap-2 px-5 py-2.5 border-b border-silver-900/40 flex-wrap">
+          <Calendar className="w-3.5 h-3.5 text-silver-600" strokeWidth={1.5} />
+          <span className="text-[11px] text-silver-600">Visit date</span>
+          <DateInput label="From" value={dateFrom} onChange={setDateFrom} max={dateTo || undefined} />
+          <span className="text-silver-700 text-xs">–</span>
+          <DateInput label="To" value={dateTo} onChange={setDateTo} min={dateFrom || undefined} />
+          <div className="flex items-center gap-1 ml-1">
+            {DATE_PRESETS.map((preset) => (
+              <button
+                key={preset.key}
+                type="button"
+                onClick={() => {
+                  const range = getDateRangePreset(preset.key);
+                  setDateFrom(range.from);
+                  setDateTo(range.to);
+                }}
+                className="px-2 py-1 rounded-md text-[11px] font-medium text-silver-400 hover:text-silver-200 hover:bg-silver-900/50 ring-1 ring-silver-900/80 transition-colors"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+          {(dateFrom || dateTo) && (
+            <button
+              type="button"
+              onClick={() => {
+                setDateFrom("");
+                setDateTo("");
+              }}
+              className="inline-flex items-center gap-1 px-1.5 py-1 text-[11px] text-silver-500 hover:text-silver-300 rounded transition-colors"
+              title="Clear date filter"
+            >
+              <X className="w-3 h-3" strokeWidth={2} />
+              Clear
+            </button>
+          )}
+          {rangeInvalid && (
+            <span className="text-[11px] text-red-400">
+              “From” must be on or before “To”.
+            </span>
+          )}
+        </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="text-[11px] uppercase tracking-wider text-silver-600 bg-brand-900/30">
                 <th className="px-5 py-2.5 font-semibold">Store</th>
                 <th className="px-5 py-2.5 font-semibold">Owner</th>
+                <th className="px-5 py-2.5 font-semibold">Territory</th>
                 <th className="px-5 py-2.5 font-semibold">Visit date</th>
                 <th className="px-5 py-2.5 font-semibold">Time in</th>
                 <th className="px-5 py-2.5 font-semibold">Time out</th>
@@ -257,7 +348,7 @@ export default function StoreVisitationsPage() {
                 <SkeletonRows rows={6} />
               ) : visitsQuery.isError ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-10">
+                  <td colSpan={9} className="px-5 py-10">
                     <div className="flex items-start gap-2.5 text-sm text-red-400">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
                       <span>
@@ -270,8 +361,8 @@ export default function StoreVisitationsPage() {
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-12 text-center text-sm text-silver-600">
-                    {search || statusFilter
+                  <td colSpan={9} className="px-5 py-12 text-center text-sm text-silver-600">
+                    {search || statusFilter || dateFrom || dateTo || territoryFilter
                       ? "No visits match the current filters."
                       : "No assigned routes yet — assign your first one."}
                   </td>
@@ -298,6 +389,7 @@ export default function StoreVisitationsPage() {
         onSubmit={handleAssign}
         agents={agentOptions}
         customers={customerOptions}
+        territories={territories}
       />
 
       <ReassignRouteModal
@@ -358,6 +450,9 @@ function VisitRow({ visit, deletePending, onReassign, onDelete }) {
       </td>
       <td className="px-5 py-3 text-silver-400 text-[13px]">
         {visit.owner_name || "—"}
+      </td>
+      <td className="px-5 py-3 text-silver-400 text-[13px]">
+        {visit.territory || <span className="text-silver-700">—</span>}
       </td>
       <td className="px-5 py-3 text-silver-300 text-[13px]">
         {formatDate(visit.visit_date)}
@@ -467,6 +562,7 @@ function SkeletonRows({ rows = 6 }) {
         </div>
       </td>
       <td className="px-5 py-3"><div className="h-3 w-24 rounded bg-silver-900/50 animate-pulse" /></td>
+      <td className="px-5 py-3"><div className="h-3 w-16 rounded bg-silver-900/50 animate-pulse" /></td>
       <td className="px-5 py-3"><div className="h-3 w-20 rounded bg-silver-900/50 animate-pulse" /></td>
       <td className="px-5 py-3"><div className="h-3 w-24 rounded bg-silver-900/50 animate-pulse" /></td>
       <td className="px-5 py-3"><div className="h-3 w-24 rounded bg-silver-900/50 animate-pulse" /></td>

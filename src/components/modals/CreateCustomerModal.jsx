@@ -1,15 +1,27 @@
 import { useEffect, useState } from "react";
-import { Store, User, Phone, MapPin } from "lucide-react";
+import { Store, User, Phone, MapPin, Map as MapIcon, Building2, Landmark } from "lucide-react";
 import clsx from "clsx";
 import Modal from "../Modal";
+import useTerritories from "../../hooks/useTerritories";
 
 /**
  * Create / Edit customer modal. When `customer` is supplied the form
  * pre-fills and the title flips to "Edit customer". Shape mirrors the
  * Brand / Model / Product modals so the UX feels native to the app.
  *
- * onSubmit({ storeName, ownerName, contactNumber, address }) returns a
- * Promise; the modal drives loading + inline error from it.
+ * The address is captured as four parts (street, barangay,
+ * city/municipality, province) — the backend joins them into the display
+ * address. A legacy customer that only has a free-text address can be
+ * edited without touching it: leave all four blank and the old address is
+ * kept; fill in any one and all four are required.
+ *
+ * `territory` is the optional area/route group used for bulk route
+ * assignment; existing territories are offered as suggestions.
+ *
+ * onSubmit({ storeName, ownerName, contactNumber, street, barangay,
+ * cityMunicipality, province, territory }) returns a Promise; the modal
+ * drives loading + inline error from it. Address parts are omitted when
+ * a legacy address is being left as-is.
  */
 export default function CreateCustomerModal({
   open,
@@ -22,16 +34,37 @@ export default function CreateCustomerModal({
   const [storeName, setStoreName] = useState("");
   const [ownerName, setOwnerName] = useState("");
   const [contactNumber, setContactNumber] = useState("");
-  const [address, setAddress] = useState("");
+  const [street, setStreet] = useState("");
+  const [barangay, setBarangay] = useState("");
+  const [cityMunicipality, setCityMunicipality] = useState("");
+  const [province, setProvince] = useState("");
+  const [territory, setTerritory] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  const territoriesQuery = useTerritories({ enabled: open });
+  const territoryOptions = (territoriesQuery.data?.data ?? [])
+    .map((t) => t.territory)
+    .filter(Boolean);
+
+  // A customer created before structured addresses only has `address`.
+  const isLegacyAddress =
+    isEdit &&
+    !customer?.street &&
+    !customer?.barangay &&
+    !customer?.city_municipality &&
+    !customer?.province;
 
   useEffect(() => {
     if (!open) return;
     setStoreName(customer?.store_name ?? "");
     setOwnerName(customer?.owner_name ?? "");
     setContactNumber(customer?.contact_number ?? "");
-    setAddress(customer?.address ?? "");
+    setStreet(customer?.street ?? "");
+    setBarangay(customer?.barangay ?? "");
+    setCityMunicipality(customer?.city_municipality ?? "");
+    setProvince(customer?.province ?? "");
+    setTerritory(customer?.territory ?? "");
     setError("");
     setSubmitting(false);
   }, [open, customer]);
@@ -40,13 +73,22 @@ export default function CreateCustomerModal({
     storeName: storeName.trim(),
     ownerName: ownerName.trim(),
     contactNumber: contactNumber.trim(),
-    address: address.trim(),
+    street: street.trim(),
+    barangay: barangay.trim(),
+    cityMunicipality: cityMunicipality.trim(),
+    province: province.trim(),
+    territory: territory.trim(),
   };
+  const addressParts = [t.street, t.barangay, t.cityMunicipality, t.province];
+  const addressComplete = addressParts.every((p) => p.length > 0);
+  const addressEmpty = addressParts.every((p) => p.length === 0);
+  // Required for new customers; a legacy address may be left untouched.
+  const addressValid = addressComplete || (isLegacyAddress && addressEmpty);
   const canSubmit =
     t.storeName.length > 0 &&
     t.ownerName.length > 0 &&
     t.contactNumber.length > 0 &&
-    t.address.length > 0 &&
+    addressValid &&
     !submitting;
 
   const handleSubmit = async (e) => {
@@ -55,7 +97,16 @@ export default function CreateCustomerModal({
     setSubmitting(true);
     setError("");
     try {
-      await onSubmit?.(t);
+      const { territory: territoryText, ...rest } = t;
+      await onSubmit?.({
+        ...rest,
+        // Empty territory clears it (null); address parts are dropped when
+        // a legacy address is left alone so the backend keeps it.
+        territory: territoryText || null,
+        ...(addressEmpty
+          ? { street: undefined, barangay: undefined, cityMunicipality: undefined, province: undefined }
+          : {}),
+      });
     } catch (err) {
       const msg =
         err?.response?.data?.message ||
@@ -114,14 +165,65 @@ export default function CreateCustomerModal({
           disabled={submitting}
         />
 
+        {isLegacyAddress && customer?.address && (
+          <p className="text-[11px] text-silver-600 -mb-1">
+            Current address: <span className="text-silver-400">{customer.address}</span>. Fill in
+            the fields below only if you want to replace it.
+          </p>
+        )}
+
         <Field
-          label="Address"
+          label="Street"
           icon={MapPin}
-          value={address}
-          onChange={setAddress}
+          value={street}
+          onChange={setStreet}
           placeholder="e.g. 12-28 St. Nazareth"
           disabled={submitting}
         />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Field
+            label="Barangay"
+            icon={Landmark}
+            value={barangay}
+            onChange={setBarangay}
+            placeholder="e.g. Brgy. San Roque"
+            disabled={submitting}
+          />
+          <Field
+            label="City / Municipality"
+            icon={Building2}
+            value={cityMunicipality}
+            onChange={setCityMunicipality}
+            placeholder="e.g. Cagayan de Oro"
+            disabled={submitting}
+          />
+        </div>
+
+        <Field
+          label="Province"
+          icon={MapIcon}
+          value={province}
+          onChange={setProvince}
+          placeholder="e.g. Misamis Oriental"
+          disabled={submitting}
+        />
+
+        <Field
+          label="Territory"
+          optional
+          icon={MapIcon}
+          value={territory}
+          onChange={setTerritory}
+          placeholder="e.g. North Zone"
+          list="customer-territories"
+          disabled={submitting}
+        />
+        <datalist id="customer-territories">
+          {territoryOptions.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
 
         {/* Actions */}
         <div className="flex items-center justify-end gap-2 pt-2 -mx-5 -mb-5 px-5 py-4 mt-5 border-t border-silver-900/60 bg-brand-900/30 rounded-b-xl">
@@ -172,11 +274,14 @@ function Field({
   autoFocus,
   inputMode,
   disabled,
+  optional,
+  list,
 }) {
   return (
     <div>
       <label className="block text-sm font-medium text-silver-300 mb-1.5">
         {label}
+        {optional && <span className="ml-1.5 text-silver-700 font-normal">(optional)</span>}
       </label>
       <div className="relative">
         <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
@@ -186,6 +291,7 @@ function Field({
           type="text"
           autoFocus={autoFocus}
           inputMode={inputMode}
+          list={list}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}

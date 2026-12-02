@@ -13,6 +13,7 @@ import {
   Navigation,
   Camera,
   Package,
+  ShoppingCart,
 } from "lucide-react";
 import clsx from "clsx";
 import useAuth from "../../hooks/useAuth";
@@ -26,6 +27,7 @@ import RecordTransactionModal from "../../components/modals/RecordTransactionMod
 import AdjustStockModal from "../../components/modals/AdjustStockModal";
 import UploadEvidenceModal from "../../components/modals/UploadEvidenceModal";
 import StoreInventoryModal from "../../components/modals/StoreInventoryModal";
+import StoreOrderModal from "../../components/modals/StoreOrderModal";
 import Toast from "../../components/Toast";
 import { todayDateString, toMidnightUtcISOString } from "../../utils/date";
 import { captureGeolocation } from "../../utils/geolocation";
@@ -35,7 +37,8 @@ const WIDE_LIMIT = 1000; // for resolving product names on past transaction line
 /**
  * Agent's "today's routes" home screen — mobile-first per CLAUDE.md (large
  * tap targets, one primary action per card, no dense tables). Each store
- * visit walks through: Check in -> (optionally) Record sale/delivery ->
+ * visit walks through: Check in -> Count store inventory & place the
+ * order (suggestions + final quantities) -> (optionally) Record a sale ->
  * Check out. Both time-in/out and transaction recording are enforced
  * server-side to belong to the caller's own visit, so there's no separate
  * ownership check needed here beyond scoping the list query to `user.id`.
@@ -47,6 +50,7 @@ export default function AgentRoutesPage() {
   const [adjustTarget, setAdjustTarget] = useState(null);
   const [evidenceTarget, setEvidenceTarget] = useState(null);
   const [inventoryTarget, setInventoryTarget] = useState(null);
+  const [orderTarget, setOrderTarget] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
   const [locationStatus, setLocationStatus] = useState({}); // visitId -> "capturing" | "captured" | "denied" | "failed" | "unsupported"
   const [toast, setToast] = useState({ open: false, message: "", variant: "success" });
@@ -170,6 +174,7 @@ export default function AgentRoutesPage() {
               onTimeIn={() => runTimeAction(timeInMutation, visit, "Check-in")}
               onTimeOut={() => runTimeAction(timeOutMutation, visit, "Check-out")}
               onRecordTransaction={() => setTxnTarget(visit)}
+              onOrder={() => setOrderTarget(visit)}
               onAdjustStock={() => setAdjustTarget(visit)}
               onUploadEvidence={() => setEvidenceTarget(visit)}
               onViewInventory={() => setInventoryTarget(visit)}
@@ -188,6 +193,16 @@ export default function AgentRoutesPage() {
         onSuccess={(data) => {
           setTxnTarget(null);
           showToast(data?.message || "Transaction recorded.");
+        }}
+      />
+
+      <StoreOrderModal
+        open={Boolean(orderTarget)}
+        visit={orderTarget}
+        onClose={() => setOrderTarget(null)}
+        onSuccess={(data) => {
+          setOrderTarget(null);
+          showToast(data?.message || "Order submitted.");
         }}
       />
 
@@ -239,11 +254,19 @@ function VisitCard({
   onTimeIn,
   onTimeOut,
   onRecordTransaction,
+  onOrder,
   onAdjustStock,
   onUploadEvidence,
   onViewInventory,
   onToggleExpand,
 }) {
+  // Progress flags come straight off the visit list: has the agent counted
+  // the store, and is the order already final?
+  const orderLabel = visit.order_id
+    ? "View order"
+    : visit.inventory_counted
+    ? "Place order"
+    : "Count & order";
   const status = visit.status;
   const hasHistory = status !== "NOT VISITED";
 
@@ -306,14 +329,25 @@ function VisitCard({
           <>
             <button
               type="button"
-              onClick={onRecordTransaction}
+              onClick={onOrder}
               className={clsx(
                 "flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold transition-all duration-150",
                 "bg-gold-400 text-on-gold hover:bg-gold-300 active:scale-[0.98]"
               )}
             >
+              <ShoppingCart className="w-4 h-4" strokeWidth={2} />
+              {orderLabel}
+            </button>
+            <button
+              type="button"
+              onClick={onRecordTransaction}
+              className={clsx(
+                "inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-semibold transition-colors",
+                "border border-silver-800 text-silver-300 hover:bg-silver-900/40"
+              )}
+            >
               <Receipt className="w-4 h-4" strokeWidth={2} />
-              Record sale / delivery
+              Sale
             </button>
             <button
               type="button"
@@ -361,6 +395,19 @@ function VisitCard({
               <CheckCircle2 className="w-4 h-4" strokeWidth={2} />
               Visit complete
             </div>
+            {visit.order_id && (
+              <button
+                type="button"
+                onClick={onOrder}
+                className={clsx(
+                  "inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-semibold transition-colors",
+                  "border border-silver-800 text-silver-300 hover:bg-silver-900/40"
+                )}
+              >
+                <ShoppingCart className="w-4 h-4" strokeWidth={2} />
+                View order
+              </button>
+            )}
             <button
               type="button"
               onClick={onUploadEvidence}
@@ -388,7 +435,7 @@ function VisitCard({
               className={clsx("w-3.5 h-3.5 transition-transform duration-200", expanded && "rotate-180")}
               strokeWidth={2}
             />
-            {expanded ? "Hide" : "View"} transactions
+            {expanded ? "Hide" : "View"} sales
           </button>
 
           {expanded && (
@@ -398,7 +445,7 @@ function VisitCard({
               ) : transactionsQuery.isError ? (
                 <p className="text-xs text-red-400">Failed to load transactions.</p>
               ) : transactions.length === 0 ? (
-                <p className="text-xs text-silver-600">No sales or deliveries recorded yet.</p>
+                <p className="text-xs text-silver-600">No sales recorded yet.</p>
               ) : (
                 transactions.map((t) => (
                   <TransactionRow key={t.id} transaction={t} productNameById={productNameById} />

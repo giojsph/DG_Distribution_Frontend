@@ -14,9 +14,7 @@ import {
   Search,
 } from "lucide-react";
 import clsx from "clsx";
-import CreateProductModal, {
-  PRODUCT_CATEGORIES,
-} from "../../components/modals/CreateProductModal";
+import CreateProductModal from "../../components/modals/CreateProductModal";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import Toast from "../../components/Toast";
 import useProducts from "../../hooks/useProducts";
@@ -25,6 +23,7 @@ import useUpdateProduct from "../../hooks/useUpdateProduct";
 import useDeleteProduct from "../../hooks/useDeleteProduct";
 import useRestoreProduct from "../../hooks/useRestoreProduct";
 import useModels from "../../hooks/useModels";
+import useCategories from "../../hooks/useCategories";
 
 const PAGE_SIZE = 10;
 
@@ -44,6 +43,9 @@ export default function ProductManagementPage() {
     status: showDeleted ? "deleted" : "active",
   });
   const modelsQuery = useModels();
+  const categoriesQuery = useCategories();
+  const categories = categoriesQuery.data?.data ?? [];
+  const categoryNameById = new Map(categories.map((c) => [c.id, c.name]));
   const createMutation = useCreateProduct();
   const updateMutation = useUpdateProduct();
   const deleteMutation = useDeleteProduct();
@@ -238,9 +240,9 @@ export default function ProductManagementPage() {
               )}
             >
               <option value="">All categories</option>
-              {PRODUCT_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
                 </option>
               ))}
             </select>
@@ -301,7 +303,7 @@ export default function ProductManagementPage() {
                     {showDeleted
                       ? "No deleted products."
                       : category
-                      ? `No products in “${category}”.`
+                      ? `No products in “${categoryNameById.get(category) ?? "this category"}”.`
                       : "No products yet — create your first one."}
                   </td>
                 </tr>
@@ -362,6 +364,7 @@ export default function ProductManagementPage() {
         onClose={closeForm}
         onSubmit={handleSubmit}
         models={modelOptions}
+        categories={categories}
       />
 
       <ConfirmDialog
@@ -417,7 +420,7 @@ function ProductRow({ product, showDeleted, restorePending, onEdit, onDelete, on
       </td>
       <td className="px-5 py-3">
         <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-gold-400/10 text-gold-400 text-[10px] font-semibold uppercase tracking-wider font-mono">
-          {product.category || "—"}
+          {product.category_name || product.category || "—"}
         </span>
       </td>
       <td className="px-5 py-3 text-right text-silver-200 font-medium tabular-nums">

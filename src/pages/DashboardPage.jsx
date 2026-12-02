@@ -180,6 +180,7 @@ function AdminDashboard() {
                       <th className="pb-2.5 pr-4 font-medium">Store</th>
                       <th className="pb-2.5 pr-4 font-medium">Owner</th>
                       <th className="pb-2.5 pr-4 font-medium">Visit date</th>
+                      <th className="pb-2.5 pr-4 font-medium">Time spent</th>
                       <th className="pb-2.5 font-medium">Status</th>
                     </tr>
                   </thead>
@@ -195,6 +196,15 @@ function AdminDashboard() {
                         <td className="py-2.5 pr-4 text-xs">{v.owner_name || "—"}</td>
                         <td className="py-2.5 pr-4 text-xs tabular-nums">
                           {formatDate(v.visit_date)}
+                        </td>
+                        <td className="py-2.5 pr-4 text-xs tabular-nums">
+                          {v.stay_duration ? (
+                            <span className="text-silver-300">{v.stay_duration}</span>
+                          ) : String(v.status || "").toUpperCase() === "ONGOING" ? (
+                            <span className="text-amber-400">In progress</span>
+                          ) : (
+                            <span className="text-silver-700">—</span>
+                          )}
                         </td>
                         <td className="py-2.5">
                           <VisitStatusBadge status={v.status} />
@@ -244,7 +254,7 @@ function AdminDashboard() {
                         </p>
                         <div className="flex items-center justify-between mt-1">
                           <span className="text-[11px] text-silver-600">
-                            {p.category || "—"}
+                            {p.category_name || p.category || "—"}
                           </span>
                           <span className="text-[11px] tabular-nums">
                             <span

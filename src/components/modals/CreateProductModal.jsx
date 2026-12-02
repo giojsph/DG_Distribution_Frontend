@@ -5,19 +5,6 @@ import Modal from "../Modal";
 import SearchableSelect from "../SearchableSelect";
 
 /**
- * Temporary fixed category list per spec. When the backend exposes a
- * categories endpoint, swap this for a query.
- */
-export const PRODUCT_CATEGORIES = [
-  "Electronics",
-  "Apparel",
-  "Books",
-  "Toys",
-  "Furniture",
-  "Misc",
-];
-
-/**
  * Create / Edit product modal. When `product` is supplied the form
  * pre-fills and the title flips to "Edit product".
  *
@@ -30,6 +17,10 @@ export const PRODUCT_CATEGORIES = [
  * `models` (deleted/filtered model), we leave the field empty so the
  * user has to consciously re-pick.
  *
+ * `categories` is the live category list ([{ id, name }]) from
+ * GET /api/category. The product stores the category's id — `category`
+ * below is that id, not the display name.
+ *
  * onSubmit({ productName, price, modelId, category }) returns a Promise;
  * the modal drives its loading state from it and re-throws so callers
  * can keep it open on failure.
@@ -40,6 +31,7 @@ export default function CreateProductModal({
   onSubmit,
   product = null,
   models = [],
+  categories = [],
 }) {
   const isEdit = Boolean(product);
 
@@ -107,7 +99,7 @@ export default function CreateProductModal({
   };
 
   const modelOptions = models.map((m) => ({ value: m.id, label: m.label }));
-  const categoryOptions = PRODUCT_CATEGORIES.map((c) => ({ value: c, label: c }));
+  const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name }));
 
   return (
     <Modal

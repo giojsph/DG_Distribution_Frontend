@@ -3,7 +3,8 @@ import { updateCustomer } from "../services/customer";
 
 /**
  * Update-customer mutation. Call as:
- *   mutation.mutateAsync({ id, storeName, ownerName, contactNumber, address })
+ *   mutation.mutateAsync({ id, storeName, ownerName, contactNumber, street, barangay,
+ *                         cityMunicipality, province, territory })
  *
  * Same setQueryData-first pattern as useUpdateBrand: the PATCH response
  * carries the fully-updated row, so we write it directly into every
@@ -31,6 +32,8 @@ export default function useUpdateCustomer({ onSuccess, onError } = {}) {
       } else {
         queryClient.invalidateQueries({ queryKey: ["customers"] });
       }
+      // Territory edits change the distinct-territory list and counts.
+      queryClient.invalidateQueries({ queryKey: ["territories"] });
       onSuccess?.(data, variables, context);
     },
     onError,

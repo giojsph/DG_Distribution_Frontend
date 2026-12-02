@@ -1,49 +1,29 @@
 import { useEffect, useMemo, useState } from "react";
-import { Package, Tag, Plus, Trash2, AlertCircle, AlertTriangle, Sparkles } from "lucide-react";
+import { Package, Tag, Plus, Trash2, AlertCircle, AlertTriangle } from "lucide-react";
 import clsx from "clsx";
 import Modal from "../Modal";
 import SearchableSelect from "../SearchableSelect";
-import useProducts from "../../hooks/useProducts";
 import useStoreInventory from "../../hooks/useStoreInventory";
-import useStoreRecommendations from "../../hooks/useStoreRecommendations";
 import useCreateTransaction from "../../hooks/useCreateTransaction";
 
-const TYPES = [
-  { value: "SALE", label: "Sale" },
-  { value: "DELIVERY", label: "Delivery" },
-];
-
-// No dedicated "all products" endpoint — pull a wide page once per open,
-// same trade-off the admin dashboard makes (fine at today's catalog size).
-const WIDE_LIMIT = 1000;
-
 /**
- * Record a SALE or DELIVERY for one store visit.
+ * Record a SALE for one store visit. Sales deduct the STORE's stock, so the
+ * product picker is the store's current inventory
+ * (GET /api/store-inventory/:customer_id) — what's actually on the shelf.
  *
- * The product source depends on type, because the backend validates
- * stock against different pools:
- *   SALE     — deducts the STORE's stock, so items come from
- *              GET /api/store-inventory/:customer_id (what's actually on
- *              the shelf there right now).
- *   DELIVERY — deducts WAREHOUSE stock, so items come from the regular
- *              product catalog (GET /api/product/).
+ * Restocking a store is no longer a "delivery" transaction from the agent
+ * app: it goes through the order flow (StoreOrderModal), which the admin
+ * reviews on the Orders page.
  *
  * Stock numbers shown here are a courtesy — the backend is authoritative
  * and re-checks at submit time regardless.
  */
 export default function RecordTransactionModal({ open, visit, onClose, onSuccess }) {
-  const [type, setType] = useState("SALE");
   const [items, setItems] = useState([blankItem()]);
   const [promoCode, setPromoCode] = useState("");
   const [error, setError] = useState("");
 
-  const productsQuery = useProducts({ page: 1, limit: WIDE_LIMIT });
   const storeInventoryQuery = useStoreInventory(visit?.customer_id);
-  // Only meaningful (and only fetched) for SALE — a nudge for what tends
-  // to sell at this store, not a hard rule.
-  const recommendationsQuery = useStoreRecommendations(
-    type === "SALE" ? visit?.customer_id : undefined
-  );
 
   const mutation = useCreateTransaction({
     onSuccess: (data) => {
@@ -58,7 +38,6 @@ export default function RecordTransactionModal({ open, visit, onClose, onSuccess
 
   useEffect(() => {
     if (!open) return;
-    setType("SALE");
     setItems([blankItem()]);
     setPromoCode("");
     setError("");
@@ -66,19 +45,9 @@ export default function RecordTransactionModal({ open, visit, onClose, onSuccess
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, visit?.id]);
 
-  const isLoadingCatalog =
-    type === "DELIVERY" ? productsQuery.isLoading : storeInventoryQuery.isLoading;
+  const isLoadingCatalog = storeInventoryQuery.isLoading;
 
   const productOptions = useMemo(() => {
-    if (type === "DELIVERY") {
-      const list = productsQuery.data?.data ?? [];
-      return list.map((p) => ({
-        value: p.id,
-        label: p.product_name,
-        sublabel: `${Number(p.stock ?? 0)} in warehouse`,
-        stock: Number(p.stock ?? 0),
-      }));
-    }
     const list = storeInventoryQuery.data?.result ?? [];
     return list.map((p) => ({
       value: p.product_id,
@@ -86,7 +55,7 @@ export default function RecordTransactionModal({ open, visit, onClose, onSuccess
       sublabel: `${Number(p.quantity ?? 0)} at this store`,
       stock: Number(p.quantity ?? 0),
     }));
-  }, [type, productsQuery.data, storeInventoryQuery.data]);
+  }, [storeInventoryQuery.data]);
 
   const selectOptions = useMemo(
     () => productOptions.map((p) => ({ value: p.value, label: `${p.label} — ${p.sublabel}` })),
@@ -118,43 +87,18 @@ export default function RecordTransactionModal({ open, visit, onClose, onSuccess
     overStockedIds.size === 0 &&
     !mutation.isPending;
 
-  const recommendations = recommendationsQuery.data?.result ?? [];
-
-  // Drop a recommended product into the first empty row, or append one —
-  // whichever avoids clobbering something the agent already picked.
-  const addRecommended = (productId) => {
-    setItems((prev) => {
-      const emptyIdx = prev.findIndex((it) => !it.productId);
-      if (emptyIdx !== -1) {
-        const next = [...prev];
-        next[emptyIdx] = { ...next[emptyIdx], productId };
-        return next;
-      }
-      if (prev.some((it) => it.productId === productId)) return prev;
-      return [...prev, { ...blankItem(), productId }];
-    });
-  };
-
-  const handleTypeChange = (next) => {
-    setType(next);
-    // Line items reference product ids from the OLD source (store vs.
-    // warehouse) — they won't mean anything under the new source.
-    setItems([blankItem()]);
-    if (next !== "SALE") setPromoCode("");
-  };
-
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!canSubmit) return;
     setError("");
     mutation.mutate({
       storeVisitId: visit.id,
-      type,
+      type: "SALE",
       items: completeItems.map((it) => ({
         product_id: it.productId,
         quantity: Number(it.quantity),
       })),
-      promoCode: type === "SALE" ? promoCode.trim().toUpperCase() : undefined,
+      promoCode: promoCode.trim().toUpperCase(),
     });
   };
 
@@ -162,7 +106,7 @@ export default function RecordTransactionModal({ open, visit, onClose, onSuccess
     <Modal
       open={open}
       onClose={mutation.isPending ? undefined : onClose}
-      title="Record sale or delivery"
+      title="Record sale"
       description={visit ? `${visit.store_name} — ${visit.owner_name || "—"}` : undefined}
     >
       <form onSubmit={handleSubmit} className="p-5 space-y-4">
@@ -170,74 +114,6 @@ export default function RecordTransactionModal({ open, visit, onClose, onSuccess
           <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-lg border border-red-500/20 bg-red-500/[0.06] text-sm text-red-400">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
             <span>{error}</span>
-          </div>
-        )}
-
-        {/* Type — segmented */}
-        <div>
-          <label className="block text-sm font-medium text-silver-300 mb-1.5">
-            Type
-          </label>
-          <div
-            role="radiogroup"
-            className="grid grid-cols-2 gap-1 p-1 rounded-lg border border-silver-900/80 bg-brand-900/60"
-          >
-            {TYPES.map((t) => {
-              const selected = type === t.value;
-              return (
-                <button
-                  key={t.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => handleTypeChange(t.value)}
-                  disabled={mutation.isPending}
-                  className={clsx(
-                    "inline-flex items-center justify-center px-3 py-2.5 rounded-md text-sm font-medium transition-all duration-150",
-                    selected
-                      ? "bg-gold-400 text-on-gold shadow-sm"
-                      : "text-silver-400 hover:text-silver-200 hover:bg-silver-900/40",
-                    "disabled:opacity-60 disabled:cursor-not-allowed"
-                  )}
-                >
-                  {t.label}
-                </button>
-              );
-            })}
-          </div>
-          <p className="text-[11px] text-silver-700 mt-1">
-            {type === "SALE"
-              ? "Deducts stock from this store."
-              : "Deducts warehouse stock and adds it to this store."}
-          </p>
-        </div>
-
-        {/* Recommended — SALE only, and only when there's something to show */}
-        {type === "SALE" && recommendations.length > 0 && (
-          <div>
-            <div className="flex items-center gap-1.5 mb-1.5 text-[11px] text-silver-500">
-              <Sparkles className="w-3 h-3 text-gold-400" strokeWidth={2} />
-              Top sellers at this store
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {recommendations.map((r) => (
-                <button
-                  key={r.product_id}
-                  type="button"
-                  onClick={() => addRecommended(r.product_id)}
-                  disabled={mutation.isPending}
-                  className={clsx(
-                    "inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium",
-                    "bg-gold-400/10 text-gold-400 hover:bg-gold-400/20 transition-colors",
-                    "disabled:opacity-40 disabled:cursor-not-allowed"
-                  )}
-                >
-                  <Plus className="w-3 h-3" strokeWidth={2.5} />
-                  {r.product_name}
-                  <span className="text-silver-600 font-normal">({r.total_sold} sold)</span>
-                </button>
-              ))}
-            </div>
           </div>
         )}
 
@@ -268,9 +144,7 @@ export default function RecordTransactionModal({ open, visit, onClose, onSuccess
             </div>
           ) : productOptions.length === 0 ? (
             <p className="text-sm text-silver-600 py-3">
-              {type === "SALE"
-                ? "This store has no stock on hand yet — record a delivery first."
-                : "No products available."}
+              This store has no stock on hand yet — place an order first.
             </p>
           ) : (
             <div className="space-y-2">
@@ -338,9 +212,8 @@ export default function RecordTransactionModal({ open, visit, onClose, onSuccess
           )}
         </div>
 
-        {/* Promo code — SALE only */}
-        {type === "SALE" && (
-          <div>
+        {/* Promo code */}
+        <div>
             <label className="block text-sm font-medium text-silver-300 mb-1.5">
               Promo code <span className="text-silver-700 font-normal">(optional)</span>
             </label>
@@ -363,7 +236,6 @@ export default function RecordTransactionModal({ open, visit, onClose, onSuccess
               />
             </div>
           </div>
-        )}
 
         <div className="flex items-center justify-end gap-2 pt-2 -mx-5 -mb-5 px-5 py-4 mt-5 border-t border-silver-900/60 bg-brand-900/30 rounded-b-xl">
           <button

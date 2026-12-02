@@ -9,6 +9,7 @@ import {
   Power,
   PowerOff,
   Target,
+  BarChart3,
   Search,
 } from "lucide-react";
 import clsx from "clsx";
@@ -18,6 +19,7 @@ import useToggleUserActive from "../../hooks/useToggleUserActive";
 import CreateUserModal from "../../components/CreateUserModal";
 import EditUserModal from "../../components/EditUserModal";
 import SetQuotaModal from "../../components/modals/SetQuotaModal";
+import SetPerformanceTargetModal from "../../components/modals/SetPerformanceTargetModal";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import Toast from "../../components/Toast";
 
@@ -30,6 +32,7 @@ export default function UserManagementPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [quotaTarget, setQuotaTarget] = useState(null);
+  const [targetAgent, setTargetAgent] = useState(null);
   const [deactivateTarget, setDeactivateTarget] = useState(null);
   const [toast, setToast] = useState({ open: false, message: "", variant: "success" });
 
@@ -152,7 +155,7 @@ export default function UserManagementPage() {
                 <th className="px-5 py-2.5 font-semibold">Role</th>
                 <th className="px-5 py-2.5 font-semibold">Status</th>
                 <th className="px-5 py-2.5 font-semibold">Created</th>
-                <th className="px-5 py-2.5 font-semibold text-right w-56">Actions</th>
+                <th className="px-5 py-2.5 font-semibold text-right w-72">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -196,6 +199,7 @@ export default function UserManagementPage() {
                     onActivate={() => handleToggleActive(u, true)}
                     onDeactivate={() => setDeactivateTarget(u)}
                     onSetQuota={() => setQuotaTarget(u)}
+                    onSetTargets={() => setTargetAgent(u)}
                   />
                 ))
               )}
@@ -263,6 +267,17 @@ export default function UserManagementPage() {
         }}
       />
 
+      {/* Set performance target modal */}
+      <SetPerformanceTargetModal
+        open={Boolean(targetAgent)}
+        agent={targetAgent}
+        onClose={() => setTargetAgent(null)}
+        onSuccess={(data) => {
+          setTargetAgent(null);
+          showToast(data?.message || "Performance target saved.");
+        }}
+      />
+
       {/* Deactivate confirmation */}
       <ConfirmDialog
         open={Boolean(deactivateTarget)}
@@ -303,7 +318,7 @@ function PageHeader() {
   );
 }
 
-function UserRow({ user, isSelf, pending, onEdit, onActivate, onDeactivate, onSetQuota }) {
+function UserRow({ user, isSelf, pending, onEdit, onActivate, onDeactivate, onSetQuota, onSetTargets }) {
   const initial = (user.name || user.email || "?").charAt(0).toUpperCase();
   const isActive = user.status
     ? String(user.status).toLowerCase() === "active"
@@ -357,6 +372,17 @@ function UserRow({ user, isSelf, pending, onEdit, onActivate, onDeactivate, onSe
             >
               <Target className="w-3 h-3" strokeWidth={2.5} />
               Quota
+            </ActionButton>
+          )}
+          {isAgent && (
+            <ActionButton
+              onClick={onSetTargets}
+              disabled={pending}
+              aria-label={`Set performance targets for ${user.name || user.email}`}
+              title="Set performance targets"
+            >
+              <BarChart3 className="w-3 h-3" strokeWidth={2.5} />
+              Targets
             </ActionButton>
           )}
           {isActive ? (

@@ -126,7 +126,7 @@ export default function StockAdjustModal({
                 {product.product_name}
               </p>
               <p className="text-[11px] text-silver-600 truncate">
-                {product.model_name || "—"} · {product.category || "—"}
+                {product.model_name || "—"} · {product.category_name || product.category || "—"}
               </p>
             </div>
             <div className="text-right shrink-0">

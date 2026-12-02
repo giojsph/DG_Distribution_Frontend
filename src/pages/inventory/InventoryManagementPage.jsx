@@ -12,15 +12,20 @@ import {
   Pencil,
   Check,
   TriangleAlert,
+  Barcode,
+  ScanSearch,
 } from "lucide-react";
 import clsx from "clsx";
 import StockAdjustModal from "../../components/modals/StockAdjustModal";
+import EditIdentifiersModal from "../../components/modals/EditIdentifiersModal";
 import Toast from "../../components/Toast";
 import useProducts from "../../hooks/useProducts";
 import useAddStock from "../../hooks/useAddStock";
 import useDeductStock from "../../hooks/useDeductStock";
 import useUpdateReorderLevel from "../../hooks/useUpdateReorderLevel";
-import { PRODUCT_CATEGORIES } from "../../components/modals/CreateProductModal";
+import useCategories from "../../hooks/useCategories";
+import useLookupInventory from "../../hooks/useLookupInventory";
+import useUpdateInventoryIdentifiers from "../../hooks/useUpdateInventoryIdentifiers";
 
 const PAGE_SIZE = 10;
 
@@ -29,9 +34,34 @@ export default function InventoryManagementPage() {
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
   const [adjust, setAdjust] = useState({ open: false, mode: "add", product: null });
+  const [codesTarget, setCodesTarget] = useState(null);
+  // Lookup by case code / barcode: which code type, the typed value, and
+  // the last result (or "not found" / error message).
+  const [lookupType, setLookupType] = useState("barcode");
+  const [lookupValue, setLookupValue] = useState("");
+  const [lookupResult, setLookupResult] = useState(null);
+  const [lookupError, setLookupError] = useState("");
   const [toast, setToast] = useState({ open: false, message: "", variant: "success" });
 
   const productsQuery = useProducts({ page, limit: PAGE_SIZE, category });
+  const categoriesQuery = useCategories();
+  const categories = categoriesQuery.data?.data ?? [];
+  const categoryNameById = new Map(categories.map((c) => [c.id, c.name]));
+  const identifiersMutation = useUpdateInventoryIdentifiers();
+  const lookupMutation = useLookupInventory({
+    onSuccess: (res) => {
+      setLookupError("");
+      setLookupResult(res?.data ?? null);
+    },
+    onError: (err) => {
+      setLookupResult(null);
+      setLookupError(
+        err?.response?.status === 404
+          ? "No active product has that code."
+          : err?.response?.data?.message || err?.response?.data?.error || "Lookup failed."
+      );
+    },
+  });
   const addMutation = useAddStock();
   const deductMutation = useDeductStock();
   const reorderLevelMutation = useUpdateReorderLevel({
@@ -111,6 +141,43 @@ export default function InventoryManagementPage() {
     }
   };
 
+  const handleLookup = (e) => {
+    e.preventDefault();
+    const value = lookupValue.trim();
+    if (!value) return;
+    setLookupResult(null);
+    setLookupError("");
+    lookupMutation.mutate(lookupType === "barcode" ? { barcode: value } : { caseCode: value });
+  };
+
+  const clearLookup = () => {
+    setLookupValue("");
+    setLookupResult(null);
+    setLookupError("");
+  };
+
+  const handleSaveCodes = async ({ caseCode, barcode }) => {
+    if (!codesTarget) return;
+    try {
+      await identifiersMutation.mutateAsync({
+        productId: codesTarget.id,
+        caseCode,
+        barcode,
+      });
+      // A displayed lookup hit may now be stale — drop it rather than show
+      // the old codes.
+      if (lookupResult?.product_id === codesTarget.id) clearLookup();
+      setCodesTarget(null);
+      showToast(`Updated codes for "${codesTarget.product_name}".`);
+    } catch (err) {
+      showToast(
+        err?.response?.data?.message || err?.response?.data?.error || "Failed to update codes.",
+        "error"
+      );
+      throw err;
+    }
+  };
+
   const onCategoryChange = (next) => {
     setCategory(next);
     setPage(1);
@@ -125,7 +192,7 @@ export default function InventoryManagementPage() {
             Inventory Management
           </h2>
           <p className="text-sm text-silver-600 mt-0.5">
-            Track current stock and record stock-in / stock-out adjustments.
+            Track current stock, record stock-in / stock-out adjustments, and manage case codes and barcodes.
           </p>
         </div>
 
@@ -176,9 +243,9 @@ export default function InventoryManagementPage() {
               )}
             >
               <option value="">All categories</option>
-              {PRODUCT_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
                 </option>
               ))}
             </select>
@@ -204,6 +271,90 @@ export default function InventoryManagementPage() {
           )}
         </div>
 
+        {/* Lookup by case code / barcode */}
+        <div className="px-5 py-2.5 border-b border-silver-900/40 space-y-2">
+          <form onSubmit={handleLookup} className="flex items-center gap-2 flex-wrap">
+            <ScanSearch className="w-3.5 h-3.5 text-silver-600" strokeWidth={1.5} />
+            <span className="text-[11px] text-silver-600">Find by code</span>
+            <select
+              value={lookupType}
+              onChange={(e) => setLookupType(e.target.value)}
+              aria-label="Code type"
+              className={clsx(
+                "bg-brand-900/60 border border-silver-900/80 rounded-md text-xs",
+                "text-silver-300 px-2 py-1 pr-7",
+                "hover:border-silver-800 focus:outline-none focus:border-gold-500/60",
+                "transition-colors"
+              )}
+            >
+              <option value="barcode">Barcode</option>
+              <option value="case_code">Case code</option>
+            </select>
+            <input
+              type="text"
+              value={lookupValue}
+              onChange={(e) => setLookupValue(e.target.value)}
+              placeholder={lookupType === "barcode" ? "Scan or type a barcode…" : "Type a case code…"}
+              aria-label="Code to look up"
+              className={clsx(
+                "bg-brand-900/60 border border-silver-900/80 rounded-md text-xs font-mono",
+                "text-silver-300 placeholder:text-silver-700 placeholder:font-sans px-2.5 py-1 w-56",
+                "hover:border-silver-800 focus:outline-none focus:border-gold-500/60",
+                "transition-colors"
+              )}
+            />
+            <button
+              type="submit"
+              disabled={!lookupValue.trim() || lookupMutation.isPending}
+              className="px-2.5 py-1 rounded-md text-xs font-semibold bg-gold-400 text-on-gold hover:bg-gold-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {lookupMutation.isPending ? "Finding…" : "Find"}
+            </button>
+            {(lookupResult || lookupError) && (
+              <button
+                type="button"
+                onClick={clearLookup}
+                className="p-1 text-silver-600 hover:text-silver-300 rounded transition-colors"
+                title="Clear lookup"
+              >
+                <X className="w-3 h-3" strokeWidth={2} />
+              </button>
+            )}
+          </form>
+
+          {lookupError && <p className="text-[11px] text-amber-400 pl-5">{lookupError}</p>}
+          {lookupResult && (
+            <div className="ml-5 flex items-center gap-3 flex-wrap rounded-lg border border-gold-400/30 bg-gold-400/[0.04] px-3 py-2">
+              <Barcode className="w-4 h-4 text-gold-400 shrink-0" strokeWidth={1.5} />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-silver-200 truncate">
+                  {lookupResult.product?.product_name || "Unknown product"}
+                </p>
+                <p className="text-[11px] text-silver-500 tabular-nums">
+                  {Number(lookupResult.quantity ?? 0)} in stock
+                  {lookupResult.case_code && <span className="ml-2 font-mono">Case {lookupResult.case_code}</span>}
+                  {lookupResult.barcode && <span className="ml-2 font-mono">Barcode {lookupResult.barcode}</span>}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setCodesTarget({
+                    id: lookupResult.product_id,
+                    product_name: lookupResult.product?.product_name,
+                    case_code: lookupResult.case_code,
+                    barcode: lookupResult.barcode,
+                  })
+                }
+                className="ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold text-silver-400 hover:text-silver-200 hover:bg-silver-900/50 ring-1 ring-silver-800 transition-colors"
+              >
+                <Pencil className="w-3 h-3" strokeWidth={2.5} />
+                Edit codes
+              </button>
+            </div>
+          )}
+        </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
@@ -211,6 +362,8 @@ export default function InventoryManagementPage() {
                 <th className="px-5 py-2.5 font-semibold">Product</th>
                 <th className="px-5 py-2.5 font-semibold">Model</th>
                 <th className="px-5 py-2.5 font-semibold">Category</th>
+                <th className="px-5 py-2.5 font-semibold">Case code</th>
+                <th className="px-5 py-2.5 font-semibold">Barcode</th>
                 <th className="px-5 py-2.5 font-semibold text-right">Stock</th>
                 <th className="px-5 py-2.5 font-semibold text-right">Reorder at</th>
                 <th className="px-5 py-2.5 font-semibold text-right w-56">Actions</th>
@@ -221,7 +374,7 @@ export default function InventoryManagementPage() {
                 <SkeletonRows rows={PAGE_SIZE} />
               ) : productsQuery.isError ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10">
+                  <td colSpan={8} className="px-5 py-10">
                     <div className="flex items-start gap-2.5 text-sm text-red-400">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
                       <span>
@@ -234,11 +387,11 @@ export default function InventoryManagementPage() {
                 </tr>
               ) : products.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-silver-600">
+                  <td colSpan={8} className="px-5 py-12 text-center text-sm text-silver-600">
                     {search
                       ? `No products on this page match “${search}”.`
                       : category
-                      ? `No products in “${category}”.`
+                      ? `No products in “${categoryNameById.get(category) ?? "this category"}”.`
                       : "No products yet — create one in Product Management first."}
                   </td>
                 </tr>
@@ -252,6 +405,7 @@ export default function InventoryManagementPage() {
                       reorderLevelMutation.isPending &&
                       reorderLevelMutation.variables?.productId === p.id
                     }
+                    onEditCodes={() => setCodesTarget(p)}
                     onAdd={() => openAdjust("add", p)}
                     onDeduct={() => openAdjust("deduct", p)}
                     onSaveReorderLevel={(reorderLevel) =>
@@ -300,6 +454,13 @@ export default function InventoryManagementPage() {
         onSubmit={handleAdjust}
       />
 
+      <EditIdentifiersModal
+        open={Boolean(codesTarget)}
+        product={codesTarget}
+        onClose={() => setCodesTarget(null)}
+        onSubmit={handleSaveCodes}
+      />
+
       {/* Toast */}
       <Toast
         open={toast.open}
@@ -313,7 +474,7 @@ export default function InventoryManagementPage() {
 
 /* ── sub-components ─────────────────────────────────── */
 
-function InventoryRow({ product, pending, reorderPending, onAdd, onDeduct, onSaveReorderLevel }) {
+function InventoryRow({ product, pending, reorderPending, onEditCodes, onAdd, onDeduct, onSaveReorderLevel }) {
   const stock = Number(product.stock ?? 0);
   const reorder = product.reorder_level;
   const isLow = reorder != null && stock <= Number(reorder);
@@ -353,8 +514,14 @@ function InventoryRow({ product, pending, reorderPending, onAdd, onDeduct, onSav
       </td>
       <td className="px-5 py-3">
         <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-gold-400/10 text-gold-400 text-[10px] font-semibold uppercase tracking-wider font-mono">
-          {product.category || "—"}
+          {product.category_name || product.category || "—"}
         </span>
+      </td>
+      <td className="px-5 py-3 text-silver-400 text-[12px] font-mono">
+        {product.case_code || <span className="text-silver-700 font-sans">—</span>}
+      </td>
+      <td className="px-5 py-3 text-silver-400 text-[12px] font-mono">
+        {product.barcode || <span className="text-silver-700 font-sans">—</span>}
       </td>
       <td className="px-5 py-3 text-right">
         <StockBadge stock={stock} isOut={isOut} isLow={isLow} />
@@ -401,6 +568,15 @@ function InventoryRow({ product, pending, reorderPending, onAdd, onDeduct, onSav
       </td>
       <td className="px-5 py-3">
         <div className="flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={onEditCodes}
+            title="Edit case code & barcode"
+            aria-label={`Edit codes for ${product.product_name}`}
+            className="inline-flex items-center justify-center p-1.5 rounded-md text-silver-500 hover:text-silver-200 hover:bg-silver-900/50 ring-1 ring-silver-800 transition-colors"
+          >
+            <Barcode className="w-3 h-3" strokeWidth={2} />
+          </button>
           <ActionButton
             variant="add"
             onClick={onAdd}
@@ -499,6 +675,8 @@ function SkeletonRows({ rows = 10 }) {
       </td>
       <td className="px-5 py-3"><div className="h-3 w-24 rounded bg-silver-900/50 animate-pulse" /></td>
       <td className="px-5 py-3"><div className="h-3 w-16 rounded bg-silver-900/50 animate-pulse" /></td>
+      <td className="px-5 py-3"><div className="h-3 w-20 rounded bg-silver-900/50 animate-pulse" /></td>
+      <td className="px-5 py-3"><div className="h-3 w-20 rounded bg-silver-900/50 animate-pulse" /></td>
       <td className="px-5 py-3"><div className="h-3 w-10 rounded bg-silver-900/50 animate-pulse ml-auto" /></td>
       <td className="px-5 py-3"><div className="h-3 w-10 rounded bg-silver-900/50 animate-pulse ml-auto" /></td>
       <td className="px-5 py-3"><div className="h-3 w-32 rounded bg-silver-900/50 animate-pulse ml-auto" /></td>
