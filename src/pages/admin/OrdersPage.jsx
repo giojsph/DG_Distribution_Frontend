@@ -10,12 +10,17 @@ import {
   X,
 } from "lucide-react";
 import clsx from "clsx";
+import ConfirmDialog from "../../components/ConfirmDialog";
 import DateInput from "../../components/DateInput";
+import OrderStatusBadge from "../../components/OrderStatusBadge";
+import Toast from "../../components/Toast";
 import SearchableSelect from "../../components/SearchableSelect";
 import useOrders from "../../hooks/useOrders";
+import useUpdateOrderStatus from "../../hooks/useUpdateOrderStatus";
 import useUsers from "../../hooks/useUsers";
 import useCustomers from "../../hooks/useCustomers";
 import { getDateRangePreset } from "../../utils/date";
+import { ORDER_STATUSES, nextOrderStatus } from "../../utils/orderStatus";
 import { formatCurrency, formatDateTime } from "../../utils/format";
 
 const PAGE_SIZE = 25;
@@ -29,9 +34,9 @@ const DATE_PRESETS = [
 /**
  * Admin view of the customer orders agents submit at each store visit:
  * what the app suggested vs. what the customer actually ordered, priced
- * at the unit price captured when the order was placed. Orders are
- * immutable, so this page is read-only. Filters and paging are
- * server-side.
+ * at the unit price captured when the order was placed. The order lines
+ * are immutable, but the fulfilment status (Open -> In transit ->
+ * Delivered) is advanced here. Filters and paging are server-side.
  */
 export default function OrdersPage() {
   const [page, setPage] = useState(1);
@@ -39,7 +44,10 @@ export default function OrdersPage() {
   const [dateTo, setDateTo] = useState("");
   const [userId, setUserId] = useState("");
   const [customerId, setCustomerId] = useState("");
+  const [status, setStatus] = useState("");
   const [expandedId, setExpandedId] = useState(null);
+  const [pendingAdvance, setPendingAdvance] = useState(null); // { order, next }
+  const [toast, setToast] = useState({ open: false, message: "", variant: "success" });
 
   // An inverted range would 400 on the server — hold the filter until the
   // dates are in order and say so inline.
@@ -50,9 +58,11 @@ export default function OrdersPage() {
     to: rangeInvalid ? "" : dateTo,
     userId,
     customerId,
+    status,
     page,
     limit: PAGE_SIZE,
   });
+  const statusMutation = useUpdateOrderStatus();
   const usersQuery = useUsers(1, 200);
   const customersQuery = useCustomers({ status: "all" });
 
@@ -78,7 +88,7 @@ export default function OrdersPage() {
     [customersQuery.data]
   );
 
-  const hasFilters = Boolean(dateFrom || dateTo || userId || customerId);
+  const hasFilters = Boolean(dateFrom || dateTo || userId || customerId || status);
 
   // Any filter change goes back to page 1 — the old page may not exist
   // under the new result set.
@@ -92,7 +102,22 @@ export default function OrdersPage() {
     setDateTo("");
     setUserId("");
     setCustomerId("");
+    setStatus("");
     setPage(1);
+  };
+
+  const showToast = (message, variant = "success") => setToast({ open: true, message, variant });
+
+  const confirmAdvance = async () => {
+    const { order, next } = pendingAdvance;
+    try {
+      await statusMutation.mutateAsync({ orderId: order.id, status: next.value });
+      showToast(`Order marked ${next.label.toLowerCase()}.`);
+    } catch (err) {
+      showToast(err.response?.data?.message || "Couldn't update the order status.", "error");
+    } finally {
+      setPendingAdvance(null);
+    }
   };
 
   return (
@@ -131,6 +156,25 @@ export default function OrdersPage() {
               ))}
             </select>
           </div>
+
+          <select
+            value={status}
+            onChange={(e) => withReset(setStatus)(e.target.value)}
+            aria-label="Filter by order status"
+            className={clsx(
+              "bg-brand-900/60 border border-silver-900/80 rounded-md text-xs",
+              "text-silver-300 px-2 py-1 pr-7",
+              "hover:border-silver-800 focus:outline-none focus:border-gold-500/60",
+              "transition-colors"
+            )}
+          >
+            <option value="">All statuses</option>
+            {ORDER_STATUSES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
 
           <div className="w-56">
             <SearchableSelect
@@ -199,6 +243,7 @@ export default function OrdersPage() {
                 <th className="px-5 py-2.5 font-semibold">Agent</th>
                 <th className="px-5 py-2.5 font-semibold text-right">Products</th>
                 <th className="px-5 py-2.5 font-semibold text-right">Total</th>
+                <th className="px-5 py-2.5 font-semibold">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -206,7 +251,7 @@ export default function OrdersPage() {
                 <SkeletonRows rows={8} />
               ) : ordersQuery.isError ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10">
+                  <td colSpan={7} className="px-5 py-10">
                     <div className="flex items-start gap-2.5 text-sm text-red-400">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
                       <span>
@@ -219,7 +264,7 @@ export default function OrdersPage() {
                 </tr>
               ) : orders.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-12 text-center text-sm text-silver-600">
+                  <td colSpan={7} className="px-5 py-12 text-center text-sm text-silver-600">
                     {hasFilters
                       ? "No orders match the current filters."
                       : "No orders yet — they appear here once an agent submits one at a store visit."}
@@ -232,6 +277,7 @@ export default function OrdersPage() {
                     order={order}
                     expanded={expandedId === order.id}
                     onToggle={() => setExpandedId((cur) => (cur === order.id ? null : order.id))}
+                    onAdvance={(next) => setPendingAdvance({ order, next })}
                   />
                 ))
               )}
@@ -264,13 +310,32 @@ export default function OrdersPage() {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingAdvance)}
+        onClose={() => setPendingAdvance(null)}
+        onConfirm={confirmAdvance}
+        variant="primary"
+        title={`Mark order as ${pendingAdvance?.next.label.toLowerCase() ?? ""}?`}
+        message={`${pendingAdvance?.order.storeVisit?.customer?.store_name ?? "This order"} will move forward to “${
+          pendingAdvance?.next.label ?? ""
+        }”. The status only moves forward and can't be set back.`}
+        confirmLabel={`Mark ${pendingAdvance?.next.label.toLowerCase() ?? ""}`}
+      />
+      <Toast
+        open={toast.open}
+        message={toast.message}
+        variant={toast.variant}
+        onClose={() => setToast((t) => ({ ...t, open: false }))}
+      />
     </div>
   );
 }
 
 /* ── sub-components ─────────────────────────────────── */
 
-function OrderRow({ order, expanded, onToggle }) {
+function OrderRow({ order, expanded, onToggle, onAdvance }) {
+  const next = nextOrderStatus(order.status || "OPEN");
   const customer = order.storeVisit?.customer;
   const agent = order.storeVisit?.user;
   // Lines the agent actually ordered; suggestion-only lines (ordered 0)
@@ -309,10 +374,30 @@ function OrderRow({ order, expanded, onToggle }) {
         <td className="px-5 py-3 text-right text-silver-200 font-medium tabular-nums">
           {formatCurrency(order.total_amount)}
         </td>
+        <td className="px-5 py-3 whitespace-nowrap">
+          <div className="flex items-center gap-2">
+            <OrderStatusBadge status={order.status} />
+            {next && (
+              <button
+                type="button"
+                onClick={() => onAdvance(next)}
+                className="px-2 py-1 rounded-md text-[11px] font-medium text-gold-400 ring-1 ring-gold-400/30 hover:bg-gold-400/10 transition-colors"
+              >
+                Mark {next.label.toLowerCase()}
+              </button>
+            )}
+          </div>
+        </td>
       </tr>
       {expanded && (
         <tr className="bg-brand-900/20">
-          <td colSpan={6} className="px-5 py-3">
+          <td colSpan={7} className="px-5 py-3">
+            <p className="text-[11px] text-silver-600 mb-1">
+              Priced at{" "}
+              <span className="text-silver-400">
+                {order.price_type === "PRICE_2" ? "Price 2 (wholesale)" : "Price 1 (regular)"}
+              </span>
+            </p>
             <table className="w-full text-left text-[13px]">
               <thead>
                 <tr className="text-[10px] uppercase tracking-wider text-silver-600">
@@ -380,6 +465,7 @@ function SkeletonRows({ rows = 8 }) {
       <td className="px-5 py-3"><div className="h-3 w-24 rounded bg-silver-900/50 animate-pulse" /></td>
       <td className="px-5 py-3"><div className="h-3 w-8 rounded bg-silver-900/50 animate-pulse ml-auto" /></td>
       <td className="px-5 py-3"><div className="h-3 w-16 rounded bg-silver-900/50 animate-pulse ml-auto" /></td>
+      <td className="px-5 py-3"><div className="h-3 w-20 rounded bg-silver-900/50 animate-pulse" /></td>
     </tr>
   ));
 }

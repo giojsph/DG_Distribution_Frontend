@@ -14,14 +14,17 @@ import {
   TriangleAlert,
   Barcode,
   ScanSearch,
+  PackageX,
 } from "lucide-react";
 import clsx from "clsx";
 import StockAdjustModal from "../../components/modals/StockAdjustModal";
+import BadStockModal from "../../components/modals/BadStockModal";
 import EditIdentifiersModal from "../../components/modals/EditIdentifiersModal";
 import Toast from "../../components/Toast";
 import useProducts from "../../hooks/useProducts";
 import useAddStock from "../../hooks/useAddStock";
 import useDeductStock from "../../hooks/useDeductStock";
+import useAdjustBadStock from "../../hooks/useAdjustBadStock";
 import useUpdateReorderLevel from "../../hooks/useUpdateReorderLevel";
 import useCategories from "../../hooks/useCategories";
 import useLookupInventory from "../../hooks/useLookupInventory";
@@ -35,6 +38,7 @@ export default function InventoryManagementPage() {
   const [search, setSearch] = useState("");
   const [adjust, setAdjust] = useState({ open: false, mode: "add", product: null });
   const [codesTarget, setCodesTarget] = useState(null);
+  const [badTarget, setBadTarget] = useState(null);
   // Lookup by case code / barcode: which code type, the typed value, and
   // the last result (or "not found" / error message).
   const [lookupType, setLookupType] = useState("barcode");
@@ -48,6 +52,7 @@ export default function InventoryManagementPage() {
   const categories = categoriesQuery.data?.data ?? [];
   const categoryNameById = new Map(categories.map((c) => [c.id, c.name]));
   const identifiersMutation = useUpdateInventoryIdentifiers();
+  const badStockMutation = useAdjustBadStock();
   const lookupMutation = useLookupInventory({
     onSuccess: (res) => {
       setLookupError("");
@@ -115,6 +120,23 @@ export default function InventoryManagementPage() {
 
   const openAdjust = (mode, product) => setAdjust({ open: true, mode, product });
   const closeAdjust = () => setAdjust((s) => ({ ...s, open: false }));
+
+  const BAD_STOCK_DONE = {
+    MARK_BAD: "marked as bad",
+    RESTORE: "restored to good stock",
+    WRITE_OFF: "written off",
+  };
+  const handleBadStock = async ({ action, quantity }) => {
+    const { id, product_name } = badTarget;
+    try {
+      await badStockMutation.mutateAsync({ productId: id, action, quantity });
+      setBadTarget(null);
+      showToast(`${quantity} × ${product_name} ${BAD_STOCK_DONE[action]}.`);
+    } catch (err) {
+      showToast(err?.response?.data?.message || "Failed to update bad stock.", "error");
+      throw err;
+    }
+  };
 
   const handleAdjust = async ({ quantity }) => {
     if (!adjust.product) return;
@@ -364,7 +386,8 @@ export default function InventoryManagementPage() {
                 <th className="px-5 py-2.5 font-semibold">Category</th>
                 <th className="px-5 py-2.5 font-semibold">Case code</th>
                 <th className="px-5 py-2.5 font-semibold">Barcode</th>
-                <th className="px-5 py-2.5 font-semibold text-right">Stock</th>
+                <th className="px-5 py-2.5 font-semibold text-right">Good stock</th>
+                <th className="px-5 py-2.5 font-semibold text-right">Bad stock</th>
                 <th className="px-5 py-2.5 font-semibold text-right">Reorder at</th>
                 <th className="px-5 py-2.5 font-semibold text-right w-56">Actions</th>
               </tr>
@@ -374,7 +397,7 @@ export default function InventoryManagementPage() {
                 <SkeletonRows rows={PAGE_SIZE} />
               ) : productsQuery.isError ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-10">
+                  <td colSpan={9} className="px-5 py-10">
                     <div className="flex items-start gap-2.5 text-sm text-red-400">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
                       <span>
@@ -387,7 +410,7 @@ export default function InventoryManagementPage() {
                 </tr>
               ) : products.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-12 text-center text-sm text-silver-600">
+                  <td colSpan={9} className="px-5 py-12 text-center text-sm text-silver-600">
                     {search
                       ? `No products on this page match “${search}”.`
                       : category
@@ -406,6 +429,7 @@ export default function InventoryManagementPage() {
                       reorderLevelMutation.variables?.productId === p.id
                     }
                     onEditCodes={() => setCodesTarget(p)}
+                    onBadStock={() => setBadTarget(p)}
                     onAdd={() => openAdjust("add", p)}
                     onDeduct={() => openAdjust("deduct", p)}
                     onSaveReorderLevel={(reorderLevel) =>
@@ -454,6 +478,14 @@ export default function InventoryManagementPage() {
         onSubmit={handleAdjust}
       />
 
+      <BadStockModal
+        key={badTarget?.id ?? "none"}
+        open={Boolean(badTarget)}
+        product={badTarget}
+        onClose={() => setBadTarget(null)}
+        onSubmit={handleBadStock}
+      />
+
       <EditIdentifiersModal
         open={Boolean(codesTarget)}
         product={codesTarget}
@@ -474,7 +506,7 @@ export default function InventoryManagementPage() {
 
 /* ── sub-components ─────────────────────────────────── */
 
-function InventoryRow({ product, pending, reorderPending, onEditCodes, onAdd, onDeduct, onSaveReorderLevel }) {
+function InventoryRow({ product, pending, reorderPending, onEditCodes, onBadStock, onAdd, onDeduct, onSaveReorderLevel }) {
   const stock = Number(product.stock ?? 0);
   const reorder = product.reorder_level;
   const isLow = reorder != null && stock <= Number(reorder);
@@ -526,6 +558,13 @@ function InventoryRow({ product, pending, reorderPending, onEditCodes, onAdd, on
       <td className="px-5 py-3 text-right">
         <StockBadge stock={stock} isOut={isOut} isLow={isLow} />
       </td>
+      <td className="px-5 py-3 text-right tabular-nums text-[13px]">
+        {Number(product.bad_stock ?? 0) > 0 ? (
+          <span className="text-amber-400 font-medium">{product.bad_stock}</span>
+        ) : (
+          <span className="text-silver-700">0</span>
+        )}
+      </td>
       <td className="px-5 py-3 text-right text-silver-500 text-[13px] tabular-nums">
         {editingReorder ? (
           <div className="flex items-center justify-end gap-1">
@@ -568,6 +607,15 @@ function InventoryRow({ product, pending, reorderPending, onEditCodes, onAdd, on
       </td>
       <td className="px-5 py-3">
         <div className="flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={onBadStock}
+            title="Good & bad stock"
+            aria-label={`Good and bad stock for ${product.product_name}`}
+            className="inline-flex items-center justify-center p-1.5 rounded-md text-silver-500 hover:text-amber-400 hover:bg-amber-500/10 ring-1 ring-silver-800 transition-colors"
+          >
+            <PackageX className="w-3 h-3" strokeWidth={2} />
+          </button>
           <button
             type="button"
             onClick={onEditCodes}
@@ -677,6 +725,7 @@ function SkeletonRows({ rows = 10 }) {
       <td className="px-5 py-3"><div className="h-3 w-16 rounded bg-silver-900/50 animate-pulse" /></td>
       <td className="px-5 py-3"><div className="h-3 w-20 rounded bg-silver-900/50 animate-pulse" /></td>
       <td className="px-5 py-3"><div className="h-3 w-20 rounded bg-silver-900/50 animate-pulse" /></td>
+      <td className="px-5 py-3"><div className="h-3 w-10 rounded bg-silver-900/50 animate-pulse ml-auto" /></td>
       <td className="px-5 py-3"><div className="h-3 w-10 rounded bg-silver-900/50 animate-pulse ml-auto" /></td>
       <td className="px-5 py-3"><div className="h-3 w-10 rounded bg-silver-900/50 animate-pulse ml-auto" /></td>
       <td className="px-5 py-3"><div className="h-3 w-32 rounded bg-silver-900/50 animate-pulse ml-auto" /></td>

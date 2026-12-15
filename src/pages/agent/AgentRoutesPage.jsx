@@ -5,7 +5,6 @@ import {
   AlertCircle,
   LogIn,
   LogOut,
-  Receipt,
   Calendar,
   CheckCircle2,
   ChevronDown,
@@ -23,7 +22,6 @@ import useMarkTimeOut from "../../hooks/useMarkTimeOut";
 import useRecordLocation from "../../hooks/useRecordLocation";
 import useTransactionsByStoreVisit from "../../hooks/useTransactionsByStoreVisit";
 import useProducts from "../../hooks/useProducts";
-import RecordTransactionModal from "../../components/modals/RecordTransactionModal";
 import AdjustStockModal from "../../components/modals/AdjustStockModal";
 import UploadEvidenceModal from "../../components/modals/UploadEvidenceModal";
 import StoreInventoryModal from "../../components/modals/StoreInventoryModal";
@@ -38,15 +36,15 @@ const WIDE_LIMIT = 1000; // for resolving product names on past transaction line
  * Agent's "today's routes" home screen — mobile-first per CLAUDE.md (large
  * tap targets, one primary action per card, no dense tables). Each store
  * visit walks through: Check in -> Count store inventory & place the
- * order (suggestions + final quantities) -> (optionally) Record a sale ->
- * Check out. Both time-in/out and transaction recording are enforced
- * server-side to belong to the caller's own visit, so there's no separate
- * ownership check needed here beyond scoping the list query to `user.id`.
+ * order (suggestions + final quantities) -> Check out. An order counts as
+ * the agent's sale once an admin marks it delivered, so there is no separate
+ * "Sale" step. Time-in/out and ordering are enforced server-side to belong
+ * to the caller's own visit, so there's no separate ownership check needed
+ * here beyond scoping the list query to `user.id`.
  */
 export default function AgentRoutesPage() {
   const { user } = useAuth();
   const [dateString, setDateString] = useState(todayDateString());
-  const [txnTarget, setTxnTarget] = useState(null);
   const [adjustTarget, setAdjustTarget] = useState(null);
   const [evidenceTarget, setEvidenceTarget] = useState(null);
   const [inventoryTarget, setInventoryTarget] = useState(null);
@@ -173,7 +171,6 @@ export default function AgentRoutesPage() {
               productNameById={productNameById}
               onTimeIn={() => runTimeAction(timeInMutation, visit, "Check-in")}
               onTimeOut={() => runTimeAction(timeOutMutation, visit, "Check-out")}
-              onRecordTransaction={() => setTxnTarget(visit)}
               onOrder={() => setOrderTarget(visit)}
               onAdjustStock={() => setAdjustTarget(visit)}
               onUploadEvidence={() => setEvidenceTarget(visit)}
@@ -185,16 +182,6 @@ export default function AgentRoutesPage() {
           ))}
         </div>
       )}
-
-      <RecordTransactionModal
-        open={Boolean(txnTarget)}
-        visit={txnTarget}
-        onClose={() => setTxnTarget(null)}
-        onSuccess={(data) => {
-          setTxnTarget(null);
-          showToast(data?.message || "Transaction recorded.");
-        }}
-      />
 
       <StoreOrderModal
         open={Boolean(orderTarget)}
@@ -253,7 +240,6 @@ function VisitCard({
   productNameById,
   onTimeIn,
   onTimeOut,
-  onRecordTransaction,
   onOrder,
   onAdjustStock,
   onUploadEvidence,
@@ -337,17 +323,6 @@ function VisitCard({
             >
               <ShoppingCart className="w-4 h-4" strokeWidth={2} />
               {orderLabel}
-            </button>
-            <button
-              type="button"
-              onClick={onRecordTransaction}
-              className={clsx(
-                "inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-semibold transition-colors",
-                "border border-silver-800 text-silver-300 hover:bg-silver-900/40"
-              )}
-            >
-              <Receipt className="w-4 h-4" strokeWidth={2} />
-              Sale
             </button>
             <button
               type="button"
@@ -445,7 +420,7 @@ function VisitCard({
               ) : transactionsQuery.isError ? (
                 <p className="text-xs text-red-400">Failed to load transactions.</p>
               ) : transactions.length === 0 ? (
-                <p className="text-xs text-silver-600">No sales recorded yet.</p>
+                <p className="text-xs text-silver-600">No sales were recorded on this visit.</p>
               ) : (
                 transactions.map((t) => (
                   <TransactionRow key={t.id} transaction={t} productNameById={productNameById} />

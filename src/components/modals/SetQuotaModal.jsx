@@ -4,7 +4,7 @@ import clsx from "clsx";
 import Modal from "../Modal";
 import useSetQuota from "../../hooks/useSetQuota";
 import useUserQuotaProgress from "../../hooks/useUserQuotaProgress";
-import { toMidnightUtcISOString } from "../../utils/date";
+import { toManilaEndOfDayISOString, toManilaStartOfDayISOString } from "../../utils/date";
 
 /**
  * Set (or update, if the exact same period already exists) a sales
@@ -56,8 +56,8 @@ export default function SetQuotaModal({ open, agent, onClose, onSuccess }) {
     setError("");
     mutation.mutate({
       userId: agent.id ?? agent._id,
-      periodStart: toMidnightUtcISOString(periodStart),
-      periodEnd: toMidnightUtcISOString(periodEnd),
+      periodStart: toManilaStartOfDayISOString(periodStart),
+      periodEnd: toManilaEndOfDayISOString(periodEnd),
       targetAmount: targetNum,
     });
   };
@@ -193,5 +193,11 @@ function formatDate(value) {
   if (!value) return "—";
   const d = new Date(value);
   if (isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  // Manila calendar day, to match how the period was entered.
+  return d.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "Asia/Manila",
+  });
 }

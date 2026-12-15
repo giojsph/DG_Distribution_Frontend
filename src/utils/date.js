@@ -17,6 +17,21 @@ export function toMidnightUtcISOString(dateString) {
   return new Date(`${dateString}T00:00:00Z`).toISOString();
 }
 
+/**
+ * Start and end of a Manila (UTC+8, no DST) calendar day for a YYYY-MM-DD
+ * string. For period fields the backend compares against precise sale
+ * timestamps (createdAt) — e.g. a quota counts sales with
+ * `period_start <= createdAt <= period_end` — so a plain midnight-UTC end
+ * date silently drops every sale made on the last day of the period.
+ */
+export function toManilaStartOfDayISOString(dateString) {
+  return new Date(`${dateString}T00:00:00+08:00`).toISOString();
+}
+
+export function toManilaEndOfDayISOString(dateString) {
+  return new Date(`${dateString}T23:59:59.999+08:00`).toISOString();
+}
+
 /** True if an ISO/Date value falls on the same UTC calendar day as a YYYY-MM-DD string. */
 export function isSameUtcDate(value, dateString) {
   if (!value) return false;

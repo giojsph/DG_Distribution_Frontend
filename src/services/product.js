@@ -18,14 +18,16 @@ export async function getProducts({ page = 1, limit = 10, category = "", status 
 }
 
 /**
- * Create a product. Auth header is attached by the lib/api.js
+ * Create a product. `price` is Price 1 (regular); `wholesalePrice` is the
+ * optional Price 2. Auth header is attached by the lib/api.js
  * interceptor — no need to pass it here.
  */
-export async function createProduct({ modelId, productName, price, category }) {
+export async function createProduct({ modelId, productName, price, wholesalePrice, category }) {
   const { data } = await api.post("/api/product", {
     model_id: modelId,
     product_name: productName,
     price,
+    wholesale_price: wholesalePrice ?? undefined,
     category,
   });
   return data;
@@ -35,11 +37,13 @@ export async function createProduct({ modelId, productName, price, category }) {
  * Update an existing product. Always sends the full editable payload —
  * keeps the call site simple and the request idempotent.
  */
-export async function updateProduct({ id, modelId, productName, price, category }) {
+export async function updateProduct({ id, modelId, productName, price, wholesalePrice, category }) {
   const { data } = await api.patch(`/api/product/${id}`, {
     model_id: modelId,
     product_name: productName,
     price,
+    // null clears Price 2; omitted leaves it as is.
+    wholesale_price: wholesalePrice,
     category,
   });
   return data;

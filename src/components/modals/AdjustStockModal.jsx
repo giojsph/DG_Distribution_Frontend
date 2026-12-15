@@ -12,10 +12,9 @@ const TYPES = [
 ];
 
 /**
- * Direct store-stock correction outside a formal transaction — breakage,
- * spoilage, a recount, a return not tied to a sale. Deliberately separate
- * from RecordTransactionModal: this doesn't create a Transaction record
- * or touch warehouse stock, just the store's own inventory number.
+ * Direct store-stock correction — breakage, spoilage, a recount, a return.
+ * It doesn't create a sale or touch warehouse stock, just the store's own
+ * inventory number.
  */
 export default function AdjustStockModal({ open, visit, onClose, onSuccess }) {
   const [productId, setProductId] = useState("");

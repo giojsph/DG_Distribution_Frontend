@@ -17,7 +17,8 @@ const METRICS = [
  * month-to-date and daily target / actual / achievement for sales, calls
  * and promo. Targets are set by an admin; actuals are computed by the
  * backend from the agent's sales and visits. A brand/metric with no
- * target shows "—" for target and achievement.
+ * target shows "—" for target and achievement. Sales count when an order is
+ * delivered, not when it is placed.
  *
  * Below the table, the agent's sales quota periods (set via Users ->
  * Quota) keep their progress bars.
@@ -41,7 +42,8 @@ export default function PerformancePage() {
         <div>
           <h2 className="text-lg font-semibold text-silver-200 tracking-tight">My Performance</h2>
           <p className="text-sm text-silver-600 mt-0.5">
-            Month-to-date and daily results against the targets your admin has set.
+            Month-to-date and daily results against the targets your admin has set. An order counts as your
+            sale once it is delivered.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -71,7 +73,7 @@ export default function PerformancePage() {
             No targets or activity yet for {formatMonth(performance?.month)}.
           </p>
           <p className="text-[11px] text-silver-700 mt-0.5">
-            Targets are set by your administrator; results appear as you record visits and sales.
+            Targets are set by your administrator; sales appear once your orders are delivered.
           </p>
         </div>
       ) : (
@@ -345,7 +347,13 @@ function formatDate(value) {
   if (!value) return "—";
   const d = new Date(value);
   if (isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  // Manila calendar day — quota periods are entered and counted in Manila time.
+  return d.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "Asia/Manila",
+  });
 }
 
 // "2026-12" -> "Dec 2026"; "2026-12-02" -> "Dec 2, 2026". Parsed by hand

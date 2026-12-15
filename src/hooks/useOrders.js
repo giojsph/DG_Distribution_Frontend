@@ -6,10 +6,10 @@ import { getOrders } from "../services/order";
  * caches separately; `keepPreviousData` keeps the table steady while the
  * next page/filter loads.
  */
-export default function useOrders({ from, to, customerId, userId, page = 1, limit = 25 } = {}) {
+export default function useOrders({ from, to, customerId, userId, status, page = 1, limit = 25 } = {}) {
   return useQuery({
-    queryKey: ["orders", { from, to, customerId, userId, page, limit }],
-    queryFn: () => getOrders({ from, to, customerId, userId, page, limit }),
+    queryKey: ["orders", { from, to, customerId, userId, status, page, limit }],
+    queryFn: () => getOrders({ from, to, customerId, userId, status, page, limit }),
     placeholderData: keepPreviousData,
   });
 }

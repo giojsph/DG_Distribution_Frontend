@@ -21,7 +21,7 @@ import SearchableSelect from "../SearchableSelect";
  * GET /api/category. The product stores the category's id — `category`
  * below is that id, not the display name.
  *
- * onSubmit({ productName, price, modelId, category }) returns a Promise;
+ * onSubmit({ productName, price, wholesalePrice, modelId, category }) returns a Promise;
  * the modal drives its loading state from it and re-throws so callers
  * can keep it open on failure.
  */
@@ -37,6 +37,7 @@ export default function CreateProductModal({
 
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
+  const [wholesalePrice, setWholesalePrice] = useState("");
   const [modelId, setModelId] = useState("");
   const [category, setCategory] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -48,6 +49,7 @@ export default function CreateProductModal({
     if (product) {
       setName(product.product_name ?? "");
       setPrice(product.price != null ? String(product.price) : "");
+      setWholesalePrice(product.wholesale_price != null ? String(product.wholesale_price) : "");
       // Prefer id match; fall back to empty if the model isn't in the list.
       const hasModel =
         product.model_id && models.some((m) => m.id === product.model_id);
@@ -56,6 +58,7 @@ export default function CreateProductModal({
     } else {
       setName("");
       setPrice("");
+      setWholesalePrice("");
       setModelId("");
       setCategory("");
     }
@@ -66,9 +69,14 @@ export default function CreateProductModal({
   const trimmedName = name.trim();
   const priceNum = Number(price);
   const priceValid = price !== "" && Number.isFinite(priceNum) && priceNum >= 0;
+  // Price 2 is optional: blank means "no wholesale price".
+  const wholesaleNum = Number(wholesalePrice);
+  const wholesaleValid =
+    wholesalePrice.trim() === "" || (Number.isFinite(wholesaleNum) && wholesaleNum > 0);
   const canSubmit =
     trimmedName.length > 0 &&
     priceValid &&
+    wholesaleValid &&
     modelId.length > 0 &&
     category.length > 0 &&
     !submitting;
@@ -84,6 +92,7 @@ export default function CreateProductModal({
         // Round to 2dp here so the request body matches what we display.
         // Backend stores as-is; consistency starts at the client.
         price: Math.round(priceNum * 100) / 100,
+        wholesalePrice: wholesalePrice.trim() === "" ? null : Math.round(wholesaleNum * 100) / 100,
         modelId,
         category,
       });
@@ -143,7 +152,7 @@ export default function CreateProductModal({
         {/* Price */}
         <div>
           <label className="block text-sm font-medium text-silver-300 mb-1.5">
-            Price
+            Price 1 <span className="text-silver-600 font-normal">· regular</span>
           </label>
           <div className="relative">
             <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
@@ -161,6 +170,32 @@ export default function CreateProductModal({
               className={fieldCls}
             />
           </div>
+        </div>
+
+        {/* Price 2 */}
+        <div>
+          <label className="block text-sm font-medium text-silver-300 mb-1.5">
+            Price 2 <span className="text-silver-600 font-normal">· wholesale (optional)</span>
+          </label>
+          <div className="relative">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
+              <DollarSign className="h-4 w-4 text-silver-600" strokeWidth={1.5} />
+            </div>
+            <input
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0"
+              value={wholesalePrice}
+              onChange={(e) => setWholesalePrice(e.target.value)}
+              placeholder="Leave blank if none"
+              disabled={submitting}
+              className={fieldCls}
+            />
+          </div>
+          {!wholesaleValid && (
+            <p className="text-[11px] text-red-400 mt-1">Price 2 must be greater than 0, or left blank.</p>
+          )}
         </div>
 
         {/* Model */}

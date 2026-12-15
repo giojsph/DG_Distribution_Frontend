@@ -93,13 +93,14 @@ export default function ProductManagementPage() {
   const openEdit = (product) => setFormModal({ open: true, product });
   const closeForm = () => setFormModal((s) => ({ ...s, open: false }));
 
-  const handleSubmit = async ({ productName, price, modelId, category: cat }) => {
+  const handleSubmit = async ({ productName, price, wholesalePrice, modelId, category: cat }) => {
     if (formModal.product) {
       try {
         const res = await updateMutation.mutateAsync({
           id: formModal.product.id,
           productName,
           price,
+          wholesalePrice,
           modelId,
           category: cat,
         });
@@ -120,6 +121,7 @@ export default function ProductManagementPage() {
       const res = await createMutation.mutateAsync({
         productName,
         price,
+        wholesalePrice,
         modelId,
         category: cat,
       });
@@ -275,7 +277,8 @@ export default function ProductManagementPage() {
                 <th className="px-5 py-2.5 font-semibold">Product name</th>
                 <th className="px-5 py-2.5 font-semibold">Model</th>
                 <th className="px-5 py-2.5 font-semibold">Category</th>
-                <th className="px-5 py-2.5 font-semibold text-right">Price</th>
+                <th className="px-5 py-2.5 font-semibold text-right">Price 1</th>
+                <th className="px-5 py-2.5 font-semibold text-right">Price 2</th>
                 <th className="px-5 py-2.5 font-semibold text-right">Stock</th>
                 <th className="px-5 py-2.5 font-semibold">Created by</th>
                 <th className="px-5 py-2.5 font-semibold text-right w-32">Actions</th>
@@ -286,7 +289,7 @@ export default function ProductManagementPage() {
                 <SkeletonRows rows={PAGE_SIZE} />
               ) : productsQuery.isError ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-10">
+                  <td colSpan={8} className="px-5 py-10">
                     <div className="flex items-start gap-2.5 text-sm text-red-400">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
                       <span>
@@ -299,7 +302,7 @@ export default function ProductManagementPage() {
                 </tr>
               ) : products.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-12 text-center text-sm text-silver-600">
+                  <td colSpan={8} className="px-5 py-12 text-center text-sm text-silver-600">
                     {showDeleted
                       ? "No deleted products."
                       : category
@@ -309,7 +312,7 @@ export default function ProductManagementPage() {
                 </tr>
               ) : filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-5 py-12 text-center text-sm text-silver-600">
+                  <td colSpan={8} className="px-5 py-12 text-center text-sm text-silver-600">
                     {`No products on this page match “${search}”.`}
                   </td>
                 </tr>
@@ -426,6 +429,9 @@ function ProductRow({ product, showDeleted, restorePending, onEdit, onDelete, on
       <td className="px-5 py-3 text-right text-silver-200 font-medium tabular-nums">
         {formatPrice(product.price)}
       </td>
+      <td className="px-5 py-3 text-right text-silver-400 tabular-nums">
+        {product.wholesale_price != null ? formatPrice(product.wholesale_price) : <span className="text-silver-700">—</span>}
+      </td>
       <td className="px-5 py-3 text-right">
         <StockBadge stock={stock} isOut={isOut} isLow={isLow} />
       </td>
@@ -529,6 +535,9 @@ function SkeletonRows({ rows = 10 }) {
       </td>
       <td className="px-5 py-3">
         <div className="h-3 w-16 rounded bg-silver-900/50 animate-pulse" />
+      </td>
+      <td className="px-5 py-3">
+        <div className="h-3 w-12 rounded bg-silver-900/50 animate-pulse ml-auto" />
       </td>
       <td className="px-5 py-3">
         <div className="h-3 w-12 rounded bg-silver-900/50 animate-pulse ml-auto" />

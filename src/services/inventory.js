@@ -63,3 +63,14 @@ export async function updateReorderLevel({ productId, reorderLevel }) {
   );
   return data;
 }
+
+/**
+ * Admin-only. Move stock between the good (sellable) and bad (damaged)
+ * buckets. `action` is MARK_BAD (good -> bad), RESTORE (bad -> good) or
+ * WRITE_OFF (discard bad stock). Quantity is a positive whole number and
+ * can't exceed the bucket it's taken from.
+ */
+export async function adjustBadStock({ productId, action, quantity }) {
+  const { data } = await api.patch(`/api/inventory/${productId}/stock/bad`, { action, quantity });
+  return data;
+}

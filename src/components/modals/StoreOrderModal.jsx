@@ -12,6 +12,7 @@ import {
 import clsx from "clsx";
 import Modal from "../Modal";
 import ConfirmDialog from "../ConfirmDialog";
+import OrderStatusBadge from "../OrderStatusBadge";
 import SearchableSelect from "../SearchableSelect";
 import useProducts from "../../hooks/useProducts";
 import useStoreInventory from "../../hooks/useStoreInventory";
@@ -22,7 +23,7 @@ import useSubmitOrder from "../../hooks/useSubmitOrder";
 import { formatCurrency, formatDateTime } from "../../utils/format";
 
 // No "all products" endpoint — pull a wide page once per open, same
-// trade-off RecordTransactionModal and the admin dashboard make.
+// trade-off the admin dashboard makes.
 const WIDE_LIMIT = 1000;
 
 /**
@@ -54,6 +55,7 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
   const [counts, setCounts] = useState({}); // productId -> input string
   const [finals, setFinals] = useState({}); // productId -> input string (overrides the suggestion)
   const [extraIds, setExtraIds] = useState([]); // products added beyond the suggestions
+  const [priceType, setPriceType] = useState("PRICE_1"); // PRICE_1 regular | PRICE_2 wholesale
   const [recounting, setRecounting] = useState(false);
   const [search, setSearch] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -79,6 +81,7 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
     setCounts({});
     setFinals({});
     setExtraIds([]);
+    setPriceType("PRICE_1");
     setRecounting(false);
     setSearch("");
     setConfirmOpen(false);
@@ -155,8 +158,20 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
 
   /* ── stage 2: order ─────────────────────────────────── */
 
+  // Best seller first: the product that has moved the most at this store leads the list, then the
+  // one with the bigger suggestion, then A–Z. "Moved" is how far the shelf count dropped since the
+  // store's previous count (the server's `units_depleted`); a store with no earlier count falls back
+  // to its 30-day sales.
   const suggestedRows = useMemo(
-    () => countRows.filter((row) => row.active && row.suggested_quantity > 0),
+    () =>
+      countRows
+        .filter((row) => row.active && row.suggested_quantity > 0)
+        .sort(
+          (a, b) =>
+            unitsSold(b) - unitsSold(a) ||
+            b.suggested_quantity - a.suggested_quantity ||
+            String(a.product_name).localeCompare(String(b.product_name))
+        ),
     [countRows]
   );
   const suggestedIds = useMemo(() => new Set(suggestedRows.map((r) => r.product_id)), [suggestedRows]);
@@ -174,11 +189,19 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
 
   const hasInvalidLine = orderLines.some((l) => !isQuantity(l.value));
   const positiveLines = orderLines.filter((l) => isQuantity(l.value) && toQuantity(l.value) > 0);
-  const estimatedTotal = positiveLines.reduce(
-    (sum, l) => sum + toQuantity(l.value) * Number(productById.get(l.productId)?.price ?? 0),
-    0
-  );
-  const canSubmitOrder = positiveLines.length > 0 && !hasInvalidLine && !busy;
+  // Price 1 is the regular price, Price 2 the wholesale price (not every product has one).
+  const unitPrice = (id) => {
+    const product = productById.get(id);
+    return Number((priceType === "PRICE_2" ? product?.wholesale_price : product?.price) ?? 0);
+  };
+  const missingPrice2 =
+    priceType === "PRICE_2"
+      ? positiveLines
+          .filter((l) => !productById.get(l.productId)?.wholesale_price)
+          .map((l) => productById.get(l.productId)?.product_name || "Unknown product")
+      : [];
+  const estimatedTotal = positiveLines.reduce((sum, l) => sum + toQuantity(l.value) * unitPrice(l.productId), 0);
+  const canSubmitOrder = positiveLines.length > 0 && !hasInvalidLine && missingPrice2.length === 0 && !busy;
 
   const addableOptions = useMemo(
     () =>
@@ -207,6 +230,7 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
     try {
       const res = await orderMutation.mutateAsync({
         storeVisitId: visit.id,
+        priceType,
         items: positiveLines.map((l) => ({
           product_id: l.productId,
           quantity: toQuantity(l.value),
@@ -351,9 +375,41 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
             <div className="space-y-4">
               <div className="flex items-center gap-1.5 text-[11px] text-silver-500">
                 <Sparkles className="w-3 h-3 text-gold-400" strokeWidth={2} />
-                Suggested from this store's sales over the last 30 days, minus what you counted. Set the
-                final quantity the customer is ordering.
+                Ranked by what sold fastest at this store (1 = top seller): the drop since the last count,
+                or the last 30 days of sales on a first count. Set the final quantity the customer is
+                ordering.
               </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] uppercase tracking-wider text-silver-600">Price</span>
+                <div className="inline-flex rounded-lg bg-brand-900/60 p-0.5 ring-1 ring-silver-900/80">
+                  {[
+                    { value: "PRICE_1", label: "Price 1 · Regular" },
+                    { value: "PRICE_2", label: "Price 2 · Wholesale" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setPriceType(opt.value)}
+                      disabled={busy}
+                      aria-pressed={priceType === opt.value}
+                      className={clsx(
+                        "px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-60",
+                        priceType === opt.value
+                          ? "bg-gold-400 text-on-gold"
+                          : "text-silver-400 hover:text-silver-200"
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {missingPrice2.length > 0 && (
+                <p className="text-[11px] text-amber-400 -mt-1.5">
+                  No Price 2 set for {missingPrice2.join(", ")} — remove it from the order or use Price 1.
+                </p>
+              )}
 
               {suggestedRows.length === 0 && extraIds.length === 0 && (
                 <div className="rounded-lg border border-silver-900/60 bg-brand-900/30 px-3.5 py-4 text-center">
@@ -368,7 +424,7 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
               )}
 
               <div className="space-y-2 max-h-[40vh] overflow-y-auto pr-1">
-                {suggestedRows.map((row) => {
+                {suggestedRows.map((row, index) => {
                   const value = finalValue(row.product_id, row.suggested_quantity);
                   const invalid = !isQuantity(value);
                   return (
@@ -381,10 +437,21 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
                           : "border-silver-900/60 bg-brand-900/30"
                       )}
                     >
+                      <span
+                        className={clsx(
+                          "shrink-0 w-6 h-6 rounded-full grid place-items-center text-[11px] font-semibold tabular-nums",
+                          index === 0 ? "bg-gold-400 text-on-gold" : "bg-silver-900/60 text-silver-400"
+                        )}
+                        title={index === 0 ? "Best seller at this store" : `Rank ${index + 1} by recent sales`}
+                      >
+                        {index + 1}
+                      </span>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm text-silver-200 font-medium truncate">{row.product_name}</p>
                         <p className="text-[11px] text-silver-600 tabular-nums">
-                          Counted {row.quantity} · sold {row.recent_units_out} (30d)
+                          {row.previous_quantity != null
+                            ? `Was ${row.previous_quantity} · counted ${row.quantity} · sold ${row.units_depleted}`
+                            : `Counted ${row.quantity} · sold ${row.recent_units_out} (30d)`}
                         </p>
                       </div>
                       <div className="text-right shrink-0">
@@ -531,6 +598,18 @@ function OrderView({ order, onClose }) {
         <CheckCircle2 className="w-4 h-4" strokeWidth={2} />
         Final order submitted {formatDateTime(order.createdAt)}
       </div>
+      <div className="flex items-center gap-2 text-[11px] text-silver-600">
+        Status <OrderStatusBadge status={order.status} />
+        <span className="ml-1">
+          Priced at{" "}
+          <span className="text-silver-400">
+            {order.price_type === "PRICE_2" ? "Price 2 (wholesale)" : "Price 1 (regular)"}
+          </span>
+        </span>
+      </div>
+      {order.status !== "DELIVERED" && (
+        <p className="text-[11px] text-silver-600 -mt-2">Counts toward your sales once it is delivered.</p>
+      )}
 
       <div className="space-y-2 max-h-[46vh] overflow-y-auto pr-1">
         {lines.map((item) => (
@@ -585,6 +664,12 @@ function Footer({ children }) {
       {children}
     </div>
   );
+}
+
+// Units sold at the store for ranking: the drop since the previous count when there is one,
+// otherwise the server's 30-day figure.
+function unitsSold(row) {
+  return row.units_depleted ?? row.recent_units_out ?? 0;
 }
 
 // Blank means 0 (an empty count / no order); anything else must be a whole
