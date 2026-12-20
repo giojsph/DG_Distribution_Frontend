@@ -114,7 +114,10 @@ export default function OrdersPage() {
       await statusMutation.mutateAsync({ orderId: order.id, status: next.value });
       showToast(`Order marked ${next.label.toLowerCase()}.`);
     } catch (err) {
-      showToast(err.response?.data?.message || "Couldn't update the order status.", "error");
+      showToast(
+        err.response?.data?.error || err.response?.data?.message || "Couldn't update the order status.",
+        "error"
+      );
     } finally {
       setPendingAdvance(null);
     }

@@ -104,11 +104,14 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
     return map;
   }, [storeInventoryQuery.data]);
 
-  const isLoading = orderQuery.isLoading || countQuery.isLoading;
-  const loadError = orderQuery.error || countQuery.error;
+  const isLoading = orderQuery.isLoading || countQuery.isLoading || storeInventoryQuery.isLoading;
+  const loadError = orderQuery.error || countQuery.error || storeInventoryQuery.error;
   const busy = countMutation.isPending || orderMutation.isPending;
 
   /* ── stage 1: count ─────────────────────────────────── */
+
+  // Untouched inputs follow current stock; explicit edits (including blanks) stay intact.
+  const countValue = (id) => counts[id] ?? String(systemQtyById.get(id) ?? "");
 
   const startRecount = () => {
     // Pre-fill with the last submitted count so a recount is an edit, not
@@ -132,15 +135,19 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
 
   const invalidCountIds = useMemo(() => {
     const ids = new Set();
-    for (const [id, value] of Object.entries(counts)) {
-      if (!isQuantity(value)) ids.add(id);
+    for (const product of products) {
+      const value = counts[product.id] ?? String(systemQtyById.get(product.id) ?? "");
+      const maximum = systemQtyById.get(product.id);
+      if (!isQuantity(value) || toQuantity(value) > 2147483647 ||
+          (maximum != null && toQuantity(value) > maximum)) ids.add(product.id);
     }
     return ids;
-  }, [counts]);
-  const countedCount = Object.values(counts).filter((v) => String(v).trim() !== "").length;
+  }, [counts, products, systemQtyById]);
+  const countedCount = products.filter((p) => countValue(p.id).trim() !== "").length;
 
   const canSubmitCount =
-    products.length > 0 && invalidCountIds.size === 0 && !busy;
+    products.length > 0 && invalidCountIds.size === 0 && !busy &&
+    !storeInventoryQuery.isFetching && !storeInventoryQuery.isError;
 
   const handleSubmitCount = (e) => {
     e.preventDefault();
@@ -151,27 +158,26 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
       storeVisitId: visit.id,
       items: products.map((p) => ({
         product_id: p.id,
-        quantity: toQuantity(counts[p.id]),
+        quantity: toQuantity(countValue(p.id)),
       })),
     });
   };
 
   /* ── stage 2: order ─────────────────────────────────── */
 
-  // Best seller first: the product that has moved the most at this store leads the list, then the
-  // one with the bigger suggestion, then A–Z. "Moved" is how far the shelf count dropped since the
-  // store's previous count (the server's `units_depleted`); a store with no earlier count falls back
-  // to its 30-day sales.
+  // Show up to five best sellers even when the shelf already covers demand.
+  // Pricing changes the order's unit prices, so both price options share this ranking.
   const suggestedRows = useMemo(
     () =>
       countRows
-        .filter((row) => row.active && row.suggested_quantity > 0)
+        .filter((row) => row.active && unitsSold(row) > 0)
         .sort(
           (a, b) =>
             unitsSold(b) - unitsSold(a) ||
             b.suggested_quantity - a.suggested_quantity ||
             String(a.product_name).localeCompare(String(b.product_name))
-        ),
+        )
+        .slice(0, 5),
     [countRows]
   );
   const suggestedIds = useMemo(() => new Set(suggestedRows.map((r) => r.product_id)), [suggestedRows]);
@@ -329,16 +335,26 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
                             {p.model_name || "—"}
                             {system != null && <span className="ml-2">System: {system}</span>}
                           </p>
+                          {invalid && (
+                            <p id={`count-error-${p.id}`} className="text-[11px] text-red-400 mt-1" role="alert">
+                              {system != null && toQuantity(countValue(p.id)) > system
+                                ? `Count cannot exceed ${system}. Record a delivery or stock correction first.`
+                                : "Enter a whole number from 0 to 2,147,483,647."}
+                            </p>
+                          )}
                         </div>
                         <input
                           type="number"
                           inputMode="numeric"
                           min="0"
+                          max={system ?? 2147483647}
                           step="1"
-                          value={counts[p.id] ?? ""}
+                          value={countValue(p.id)}
                           onChange={(e) => setCounts((prev) => ({ ...prev, [p.id]: e.target.value }))}
                           placeholder="0"
                           aria-label={`Count for ${p.product_name}`}
+                          aria-invalid={invalid}
+                          aria-describedby={invalid ? `count-error-${p.id}` : undefined}
                           disabled={busy}
                           className={qtyCls}
                         />
@@ -349,7 +365,8 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
               )}
 
               <p className="text-[11px] text-silver-600">
-                {countedCount} of {products.length} products entered — anything left blank is counted as 0.
+                {countedCount} of {products.length} products entered. Recorded stock is prefilled;
+                adjust it to the shelf count. Anything left blank is counted as 0.
               </p>
 
               <Footer>
@@ -375,9 +392,9 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
             <div className="space-y-4">
               <div className="flex items-center gap-1.5 text-[11px] text-silver-500">
                 <Sparkles className="w-3 h-3 text-gold-400" strokeWidth={2} />
-                Ranked by what sold fastest at this store (1 = top seller): the drop since the last count,
-                or the last 30 days of sales on a first count. Set the final quantity the customer is
-                ordering.
+                Top 5 sellers at this store (1 = most units sold), using sales from the last 30 days
+                or since the previous count, whichever is higher. Items appear even when current stock
+                covers demand. Set the final quantity the customer is ordering.
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
@@ -415,7 +432,7 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
                 <div className="rounded-lg border border-silver-900/60 bg-brand-900/30 px-3.5 py-4 text-center">
                   <ClipboardCheck className="w-6 h-6 text-silver-700 mx-auto mb-1.5" strokeWidth={1.25} />
                   <p className="text-sm text-silver-500">
-                    Nothing to suggest — the shelf count already covers recent demand.
+                    No sales recorded for this store in the recent sales period.
                   </p>
                   <p className="text-[11px] text-silver-700 mt-0.5">
                     You can still add any product the customer wants below.
@@ -450,7 +467,7 @@ export default function StoreOrderModal({ open, visit, onClose, onSuccess }) {
                         <p className="text-sm text-silver-200 font-medium truncate">{row.product_name}</p>
                         <p className="text-[11px] text-silver-600 tabular-nums">
                           {row.previous_quantity != null
-                            ? `Was ${row.previous_quantity} · counted ${row.quantity} · sold ${row.units_depleted}`
+                            ? `Counted ${row.quantity} · sold ${row.units_depleted} since last count · ${row.recent_units_out} (30d)`
                             : `Counted ${row.quantity} · sold ${row.recent_units_out} (30d)`}
                         </p>
                       </div>
@@ -666,10 +683,9 @@ function Footer({ children }) {
   );
 }
 
-// Units sold at the store for ranking: the drop since the previous count when there is one,
-// otherwise the server's 30-day figure.
+// Keep sellers visible when a repeat count has no new depletion but recent sales exist.
 function unitsSold(row) {
-  return row.units_depleted ?? row.recent_units_out ?? 0;
+  return Math.max(row.units_depleted ?? 0, row.recent_units_out ?? 0);
 }
 
 // Blank means 0 (an empty count / no order); anything else must be a whole

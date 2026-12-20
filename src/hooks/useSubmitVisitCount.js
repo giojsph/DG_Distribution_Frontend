@@ -14,6 +14,8 @@ export default function useSubmitVisitCount({ onSuccess, onError } = {}) {
     onSuccess: (data, variables, context) => {
       queryClient.setQueryData(["visit-count", variables.storeVisitId], data);
       queryClient.invalidateQueries({ queryKey: ["store-visits"] });
+      queryClient.invalidateQueries({ queryKey: ["store-inventory", variables.customerId] });
+      queryClient.invalidateQueries({ queryKey: ["store-recommendations", variables.customerId] });
       onSuccess?.(data, variables, context);
     },
     onError,

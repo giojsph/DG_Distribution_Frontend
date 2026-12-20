@@ -6,5 +6,6 @@ export default function useMyPerformance({ date } = {}) {
   return useQuery({
     queryKey: ["performance", "mine", date],
     queryFn: () => getMyPerformance({ date }),
+    refetchOnWindowFocus: true,
   });
 }

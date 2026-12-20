@@ -20,7 +20,18 @@ export default function useRealtimeInventory() {
   useEffect(() => {
     const socket = connectSocket();
 
-    const onConnect = () => setStatus("live");
+    const onOrderStatus = () => {
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["order"] });
+      queryClient.invalidateQueries({ queryKey: ["performance"] });
+      queryClient.invalidateQueries({ queryKey: ["quota"] });
+    };
+    const onConnect = () => {
+      setStatus("live");
+      // Recover changes made while this session was disconnected.
+      onOrderStatus();
+      queryClient.invalidateQueries({ queryKey: ["store-inventory"] });
+    };
     const onDisconnect = () => setStatus("offline");
     const onConnectError = () => setStatus("offline");
 
@@ -41,6 +52,7 @@ export default function useRealtimeInventory() {
     socket.on("connect_error", onConnectError);
     socket.on("warehouse:inventory", onWarehouseInventory);
     socket.on("store:inventory", onStoreInventory);
+    socket.on("order:status", onOrderStatus);
 
     // DashboardLayout mounts this hook exactly once per session (it's a
     // layout route, not remounted on nested navigation) and always right
@@ -54,6 +66,7 @@ export default function useRealtimeInventory() {
       socket.off("connect_error", onConnectError);
       socket.off("warehouse:inventory", onWarehouseInventory);
       socket.off("store:inventory", onStoreInventory);
+      socket.off("order:status", onOrderStatus);
       disconnectSocket();
     };
   }, [queryClient]);

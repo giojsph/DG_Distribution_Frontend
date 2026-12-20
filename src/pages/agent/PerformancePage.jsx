@@ -43,7 +43,7 @@ export default function PerformancePage() {
           <h2 className="text-lg font-semibold text-silver-200 tracking-tight">My Performance</h2>
           <p className="text-sm text-silver-600 mt-0.5">
             Month-to-date and daily results against the targets your admin has set. An order counts as your
-            sale once it is delivered.
+            sale once an admin marks it Delivered, using the delivery date rather than the route date.
           </p>
         </div>
         <div className="flex items-center gap-2">

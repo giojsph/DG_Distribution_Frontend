@@ -13,6 +13,8 @@ export default function useUpdateOrderStatus({ onSuccess, onError } = {}) {
     onSuccess: (data, variables, context) => {
       queryClient.invalidateQueries({ queryKey: ["orders"] });
       queryClient.invalidateQueries({ queryKey: ["order"] });
+      queryClient.invalidateQueries({ queryKey: ["performance"] });
+      queryClient.invalidateQueries({ queryKey: ["quota"] });
       onSuccess?.(data, variables, context);
     },
     onError,
